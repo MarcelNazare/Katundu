@@ -1,5 +1,7 @@
 # Katundu
 
+![Snapshot](public/snapshot/screenshot_1.png)
+
 A local-first Android inventory and sales tracker for managing stock, restocks, sales, and gross profit without invoicing overhead.
 
 Katundu stores data on the device using Room and DataStore, keeping inventory and sales records available offline. It uses exact integer-based cent arithmetic to avoid floating-point rounding errors.
