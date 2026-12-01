@@ -1,0 +1,402 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.example.data.local.InventoryItemEntity
+import com.example.domain.model.AppSettings
+import com.example.domain.model.MoneyFormat
+import com.example.domain.model.PaymentMethod
+import com.example.domain.model.StockStatus
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.StockStatusBadge
+import com.example.ui.components.icon
+import com.example.ui.theme.LedgerNumberLarge
+import com.example.ui.theme.LedgerNumberMedium
+import com.example.ui.theme.LedgerNumberSmall
+import com.example.ui.theme.LocalSemanticColors
+import com.example.ui.viewmodel.SellUiState
+
+@Composable
+fun SellScreen(
+  allItems: List<InventoryItemEntity>,
+  sellState: SellUiState,
+  settings: AppSettings,
+  onSearchChange: (String) -> Unit,
+  onAddItem: (InventoryItemEntity) -> Unit,
+  onIncrementLine: (Long) -> Unit,
+  onDecrementLine: (Long) -> Unit,
+  onClearCart: () -> Unit,
+  onDiscountChange: (String) -> Unit,
+  onPaymentMethodSelect: (PaymentMethod) -> Unit,
+  onNoteChange: (String) -> Unit,
+  onCompleteSale: () -> Unit,
+  onNavigateToInventory: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  val currency = settings.currency
+
+  val q = sellState.searchQuery.trim().lowercase()
+  val filteredItems =
+    allItems.filter { item ->
+      q.isEmpty() ||
+        item.name.lowercase().contains(q) ||
+        item.sku.lowercase().contains(q) ||
+        item.category.lowercase().contains(q)
+    }
+
+  val cartQtyById = sellState.cartLines.associate { it.itemId to it.quantity }
+
+  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    if (allItems.isEmpty()) {
+      Box(modifier = Modifier.fillMaxSize().widthIn(max = 720.dp).padding(16.dp)) {
+        EmptyStateCard(
+          icon = Icons.Rounded.PointOfSale,
+          title = "Add stock before recording sales",
+          subtitle = "Once you add items to Stock, you can pick them here to record sales and track exact margins.",
+          actionLabel = "Go to Stock",
+          onAction = onNavigateToInventory,
+          actionTestTag = "sell_empty_inventory_button",
+        )
+      }
+    } else {
+      LazyColumn(
+        modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        // Active Sale Cart & Checkout Card
+        item {
+          Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = "Current Sale (${sellState.totalUnitsInCart} units)",
+                  style = MaterialTheme.typography.titleLarge,
+                )
+                if (sellState.cartLines.isNotEmpty()) {
+                  TextButton(onClick = onClearCart) {
+                    Icon(Icons.Rounded.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Clear")
+                  }
+                }
+              }
+
+              if (sellState.cartLines.isEmpty()) {
+                Surface(
+                  shape = MaterialTheme.shapes.medium,
+                  color = scheme.surfaceContainerLow,
+                ) {
+                  Text(
+                    text = "Tap + on any available item below to add it to this sale.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                  )
+                }
+              } else {
+                sellState.cartLines.forEach { line ->
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                      Text(line.itemName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                      Text(
+                        text = "${MoneyFormat.formatCents(line.unitSellPriceCents, currency)} × ${line.quantity} · Stock: ${line.availableQuantity}",
+                        style = LedgerNumberSmall,
+                        color = scheme.onSurfaceVariant,
+                      )
+                      Text(
+                        text = "Locked cost ${MoneyFormat.formatCents(line.unitCostCents, currency)} · Profit ${MoneyFormat.formatCents(line.lineProfitCents, currency, showPositiveSign = true)}",
+                        style = LedgerNumberSmall,
+                        color = semantic.profit,
+                      )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                      FilledTonalIconButton(
+                        onClick = { onDecrementLine(line.itemId) },
+                        modifier = Modifier.size(48.dp).testTag("cart_minus_${line.itemId}"),
+                      ) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease ${line.itemName}")
+                      }
+                      Text(
+                        text = "${line.quantity}",
+                        style = LedgerNumberMedium,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                      )
+                      FilledIconButton(
+                        onClick = { onIncrementLine(line.itemId) },
+                        enabled = line.quantity < line.availableQuantity,
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = scheme.primary),
+                        modifier = Modifier.size(48.dp).testTag("cart_plus_${line.itemId}"),
+                      ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Increase ${line.itemName}")
+                      }
+                    }
+                  }
+                  HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+                }
+
+                // Payment Method
+                Text("Payment Method", style = MaterialTheme.typography.labelLarge)
+                Row(
+                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  PaymentMethod.entries.forEach { method ->
+                    FilterChip(
+                      selected = sellState.paymentMethod == method,
+                      onClick = { onPaymentMethodSelect(method) },
+                      leadingIcon = { Icon(method.icon(), contentDescription = null, modifier = Modifier.size(16.dp)) },
+                      label = { Text(method.label) },
+                      modifier = Modifier.testTag("payment_${method.code}"),
+                    )
+                  }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = sellState.discountInput,
+                    onValueChange = onDiscountChange,
+                    label = { Text("Discount (${currency.symbol})") },
+                    placeholder = { Text("0.00") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.weight(1f).testTag("sale_discount_input"),
+                  )
+                  OutlinedTextField(
+                    value = sellState.note,
+                    onValueChange = onNoteChange,
+                    label = { Text("Note (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1.2f).testTag("sale_note_input"),
+                  )
+                }
+
+                // Exact Cent Totals Breakdown
+                Surface(
+                  shape = MaterialTheme.shapes.medium,
+                  color = scheme.surfaceContainerLow,
+                ) {
+                  Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    SummaryRow("Subtotal", MoneyFormat.formatCents(sellState.subtotalCents, currency))
+                    if (sellState.parsedDiscountCents > 0L) {
+                      SummaryRow(
+                        "Discount",
+                        MoneyFormat.formatCents(-sellState.parsedDiscountCents, currency),
+                        valueColor = scheme.secondary,
+                      )
+                    }
+                    if (settings.showTaxBreakdown) {
+                      val taxInfo =
+                        MoneyFormat.calculateDisplayTax(
+                          amountCents = sellState.totalCents,
+                          taxRateBps = settings.taxRateBps,
+                          inclusive = settings.taxInclusive,
+                        )
+                      SummaryRow(
+                        label = "Display Tax (${taxInfo.ratePercentLabel} ${if (taxInfo.isInclusive) "incl." else "excl."})",
+                        value = MoneyFormat.formatCents(taxInfo.taxCents, currency),
+                      )
+                    }
+                    HorizontalDivider(color = scheme.outlineVariant)
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      Text("Total", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                      Text(
+                        text = MoneyFormat.formatCents(sellState.totalCents, currency),
+                        style = LedgerNumberLarge,
+                        color = scheme.primary,
+                      )
+                    }
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                      Text(
+                        text = "Est. Profit (${MoneyFormat.formatPercent(sellState.estimatedMarginPercent)})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                      )
+                      Text(
+                        text = MoneyFormat.formatCents(sellState.estimatedProfitCents, currency, showPositiveSign = true),
+                        style = LedgerNumberSmall,
+                        color = if (sellState.estimatedProfitCents >= 0) semantic.profit else scheme.error,
+                      )
+                    }
+                  }
+                }
+
+                Button(
+                  onClick = onCompleteSale,
+                  enabled = !sellState.isSubmitting && sellState.cartLines.isNotEmpty(),
+                  modifier = Modifier.fillMaxWidth().height(50.dp).testTag("complete_sale_button"),
+                ) {
+                  Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Spacer(Modifier.width(8.dp))
+                  Text("Complete Sale · ${MoneyFormat.formatCents(sellState.totalCents, currency)}")
+                }
+              }
+            }
+          }
+        }
+
+        // Item Picker Header & Search
+        item {
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Pick Items to Sell", style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+              value = sellState.searchQuery,
+              onValueChange = onSearchChange,
+              placeholder = { Text("Search items by name or SKU") },
+              leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+              trailingIcon = {
+                if (sellState.searchQuery.isNotEmpty()) {
+                  IconButton(onClick = { onSearchChange("") }) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                  }
+                }
+              },
+              singleLine = true,
+              shape = MaterialTheme.shapes.medium,
+              modifier = Modifier.fillMaxWidth().testTag("sell_search_input"),
+            )
+          }
+        }
+
+        items(filteredItems, key = { it.id }) { item ->
+          val inCart = cartQtyById[item.id] ?: 0
+          val remaining = (item.quantity - inCart).coerceAtLeast(0)
+          val status = StockStatus.fromCounts(item.quantity, item.reorderLevel)
+
+          Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.medium,
+            colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(12.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Row(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  StockStatusBadge(status)
+                  Text(
+                    text =
+                      if (inCart > 0) "${item.quantity} in stock ($inCart in cart)"
+                      else "${item.quantity} available",
+                    style = LedgerNumberSmall,
+                    color = scheme.onSurfaceVariant,
+                  )
+                }
+                Text(
+                  text = MoneyFormat.formatCents(item.sellPriceCents, currency),
+                  style = LedgerNumberMedium,
+                  color = scheme.primary,
+                )
+              }
+
+              FilledTonalButton(
+                onClick = { onAddItem(item) },
+                enabled = remaining > 0,
+                modifier = Modifier.testTag("pick_item_${item.id}"),
+              ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(if (item.quantity <= 0) "Out" else if (remaining == 0) "Max" else "Add")
+              }
+            }
+          }
+        }
+
+        item { Spacer(Modifier.height(16.dp)) }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SummaryRow(
+  label: String,
+  value: String,
+  valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+) {
+  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = LedgerNumberMedium, color = valueColor)
+  }
+}

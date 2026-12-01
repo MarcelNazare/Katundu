@@ -1,0 +1,6 @@
+{
+  "name": "Stock & Sale",
+  "description": "Local-first personal inventory and sales tracker with exact cent arithmetic, restocks, movement logs, profit snapshots, and CSV/JSON backups.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
