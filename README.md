@@ -105,4 +105,4 @@ Use the app's backup options to export data or restore a previous backup.
 
 ## License
 
-No license has been specified for this repository.
+This project is licensed under the [MIT License](LICENSE).
