@@ -1,6 +1,6 @@
 # Katundu
 
-![Snapshot](public/snapshot/screenshot_1.png)
+![Snapshot](public/snapshot/image.jpeg)
 
 A local-first Android inventory and sales tracker for managing stock, restocks, sales, and gross profit without invoicing overhead.
 
