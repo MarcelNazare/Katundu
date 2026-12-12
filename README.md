@@ -99,6 +99,31 @@ app/
      ```bash
      ./gradlew :app:testDebugUnitTest --no-configuration-cache
      ```
+   - Build release APK:
+     ```bash
+     ./gradlew assembleRelease
+     ```
+
+---
+
+## 🔑 Automated Releases & Keystore Signing (CI/CD)
+
+The GitHub Actions workflow (`.github/workflows/release.yml`) automates building, tagging, testing, and publishing release APKs with release notes whenever a tag starting with `v*` (e.g., `v1.0.0`) is pushed.
+
+### How Release Signing Works:
+1. **Guarded Signing Configuration**: `app/build.gradle.kts` checks `rootProject.file("my-upload-key.jks").exists()`. If the file is absent (e.g. unsigned PR builds or local runs without credentials), the release `signingConfig` is skipped safely without task failures.
+2. **Production Signing in CI**: To produce a signed release APK in GitHub Actions, add these repository secrets under **Settings > Secrets and variables > Actions**:
+   - `KEYSTORE_BASE64` (or `SIGNING_KEY_BASE64`): Base64 encoded string of `my-upload-key.jks`.
+   - `SIGNING_STORE_PASSWORD` (or `STORE_PASSWORD`): Keystore password.
+   - `SIGNING_KEY_ALIAS` (or `KEY_ALIAS`): Key alias.
+   - `SIGNING_KEY_PASSWORD` (or `KEY_PASSWORD`): Key password.
+
+### Triggering a Release:
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+The workflow will run unit tests, compile the release APK, attach the APK asset, and generate automated release notes on GitHub Releases.
 
 ---
 

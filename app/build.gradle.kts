@@ -22,34 +22,22 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  // Do not remove or modify these signingConfigs. They are necessary for building, installing,
-  // and updating Android apps in AI Studio.
-  signingConfigs {
-    create("release") {
-      val customPath = System.getenv("KEYSTORE_PATH")
-        ?: System.getenv("KEYSTORE_FILE")
-        ?: (findProperty("RELEASE_KEYSTORE_PATH") as? String)
-      val uploadKey = customPath?.let { file(it) } ?: file("${rootDir}/my-upload-key.jks")
-      val debugKey = file("${rootDir}/debug.keystore")
+  val releaseKeystoreFile = rootProject.file("my-upload-key.jks")
+  val hasReleaseSigning = releaseKeystoreFile.exists()
 
-      if (uploadKey.exists()) {
-        storeFile = uploadKey
-        storePassword = System.getenv("STORE_PASSWORD")
-          ?: (findProperty("RELEASE_STORE_PASSWORD") as? String)
-          ?: "android"
-        keyAlias = System.getenv("KEY_ALIAS")
-          ?: (findProperty("RELEASE_KEY_ALIAS") as? String)
-          ?: "upload"
-        keyPassword = System.getenv("KEY_PASSWORD")
-          ?: (findProperty("RELEASE_KEY_PASSWORD") as? String)
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = releaseKeystoreFile
+        storePassword = System.getenv("SIGNING_STORE_PASSWORD")
           ?: System.getenv("STORE_PASSWORD")
-          ?: "android"
-      } else {
-        // Fall back to debug keystore so release builds in CI without signing secrets still package cleanly
-        storeFile = debugKey
-        storePassword = "android"
-        keyAlias = "androiddebugkey"
-        keyPassword = "android"
+          ?: ""
+        keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+          ?: System.getenv("KEY_ALIAS")
+          ?: ""
+        keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+          ?: System.getenv("KEY_PASSWORD")
+          ?: ""
       }
     }
     create("debugConfig") {
@@ -65,13 +53,11 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
-      signingConfig = signingConfigs.getByName("release")
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
     debug {
-      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
-      // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }

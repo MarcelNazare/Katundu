@@ -55,28 +55,24 @@ jobs:
             fi
           fi
 
-      - name: Prepare release keystore
-        if: env.SIGNING_KEY_BASE64 != ''
-        env:
-          SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 || secrets.KEYSTORE_BASE64 }}
+      - name: Decode release keystore
+        if: ${{ secrets.KEYSTORE_BASE64 != '' || secrets.SIGNING_KEY_BASE64 != '' }}
         run: |
-          echo "$SIGNING_KEY_BASE64" | base64 -d > my-upload-key.jks
+          echo "${{ secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEY_BASE64 }}" | base64 -d > my-upload-key.jks
 
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest --no-configuration-cache --stacktrace
 
-      - name: Build release APK
+      - name: Build release
         env:
-          KEYSTORE_PATH: my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD || secrets.STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS || secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD || secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace
 
-      - name: Clean up release keystore
+      - name: Remove release keystore
         if: always()
-        run: |
-          rm -f my-upload-key.jks
+        run: rm -f my-upload-key.jks
 
       - name: Create Automatic Release with Changelog and Assets
         uses: marvinpinto/action-automatic-releases@v1.2.1
@@ -86,4 +82,4 @@ jobs:
           automatic_release_tag: ${{ github.ref_name }}
           title: "Katundu Release ${{ github.ref_name }}"
           files: |
-            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/apk/release/*.apk

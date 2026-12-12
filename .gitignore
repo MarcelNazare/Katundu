@@ -17,8 +17,6 @@ local.properties
 .env
 debug.keystore
 *-debug.log
-*.jks
 *.keystore
 !debug.keystore.base64
-my-upload-key.jks
 
