@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BrokenImage
@@ -25,7 +26,6 @@ import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Tune
@@ -85,7 +85,7 @@ fun MovementReasonBadge(
   val (variant, icon) =
     when (reason) {
       MovementReason.PURCHASE -> ShadcnBadgeVariant.SUCCESS to Icons.Rounded.ShoppingBag
-      MovementReason.SALE -> ShadcnBadgeVariant.DEFAULT to Icons.Rounded.ReceiptLong
+      MovementReason.SALE -> ShadcnBadgeVariant.DEFAULT to Icons.AutoMirrored.Rounded.ReceiptLong
       MovementReason.ADJUSTMENT -> ShadcnBadgeVariant.SECONDARY to Icons.Rounded.Tune
       MovementReason.RETURN -> ShadcnBadgeVariant.WARNING to Icons.Rounded.Replay
       MovementReason.DAMAGE -> ShadcnBadgeVariant.DESTRUCTIVE to Icons.Rounded.BrokenImage

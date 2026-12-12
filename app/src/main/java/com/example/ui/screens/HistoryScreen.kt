@@ -20,11 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -164,7 +164,7 @@ fun HistoryScreen(
           val hasFilters = searchQuery.isNotBlank() || paymentFilter != null || !showVoided
           Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             EmptyStateCard(
-              icon = Icons.Rounded.ReceiptLong,
+              icon = Icons.AutoMirrored.Rounded.ReceiptLong,
               title = if (hasFilters) "No matching sales" else "No sales recorded yet",
               subtitle =
                 if (hasFilters) "Try clearing your search or payment filters to see more recorded sales."

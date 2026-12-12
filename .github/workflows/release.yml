@@ -60,8 +60,33 @@ jobs:
         run: |
           echo "${{ secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEY_BASE64 }}" | base64 -d > my-upload-key.jks
 
-      - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-configuration-cache --stacktrace
+      - name: Cache Robolectric SDKs
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-${{ hashFiles('**/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-
+
+      - name: Preload Robolectric SDK
+        run: |
+          ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+          ROBO_JAR="$ROBO_DIR/android-all-instrumented-16-robolectric-13921718-i7.jar"
+          if [ ! -f "$ROBO_JAR" ]; then
+            echo "Preloading Robolectric SDK jar..."
+            mkdir -p "$ROBO_DIR"
+            curl -fL --retry 5 --retry-delay 2 \
+              "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar" \
+              -o "$ROBO_JAR" || true
+          fi
+
+      - name: Run unit tests (with retry)
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 15
+          max_attempts: 4
+          retry_on: error
+          command: ./gradlew :app:testDebugUnitTest --no-configuration-cache --stacktrace
 
       - name: Build release
         env:

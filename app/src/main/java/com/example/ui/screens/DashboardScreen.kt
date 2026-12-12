@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -33,7 +34,6 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.StarOutline
-import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -425,7 +425,7 @@ fun DashboardScreen(
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                  Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(18.dp))
+                  Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(18.dp))
                   Text("Sales & Profit Trend", style = MaterialTheme.typography.titleMedium)
                 }
                 Box(modifier = Modifier.width(156.dp)) {
