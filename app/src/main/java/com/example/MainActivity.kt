@@ -313,7 +313,7 @@ fun CustomSplashScreen() {
         shadowElevation = 8.dp,
       ) {
         Image(
-          painter = painterResource(id = R.drawable.ic_stock_sale_foreground_1796143892069),
+          painter = painterResource(id = R.drawable.katundu_launcher_icon_1797100721694),
           contentDescription = "Katundu Logo",
           modifier = Modifier
             .size(110.dp)
