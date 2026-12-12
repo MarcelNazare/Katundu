@@ -28,8 +28,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
+import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -58,6 +60,7 @@ import com.example.data.local.InventoryItemEntity
 import com.example.data.local.StockMovementEntity
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
+import com.example.domain.model.InventorySortOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.MovementReason
 import com.example.domain.model.StockStatus
@@ -86,6 +89,7 @@ fun InventoryScreen(
   onSearchChange: (String) -> Unit,
   onCategorySelect: (String?) -> Unit,
   onStatusSelect: (StockStatus?) -> Unit,
+  onSortSelect: (InventorySortOption) -> Unit,
   onAddItem: (
     name: String,
     sku: String,
@@ -110,6 +114,7 @@ fun InventoryScreen(
   onAdjustStock: (itemId: Long, delta: Int, reason: MovementReason, note: String) -> Unit,
   onRestockItem: (itemId: Long, qty: Int, unitCostCents: Long, updateRef: Boolean, note: String) -> Unit,
   onOpenPricingForItem: (InventoryItemEntity) -> Unit,
+  onQuickSellItem: (InventoryItemEntity) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var showAddDialog by remember { mutableStateOf(false) }
@@ -190,31 +195,68 @@ fun InventoryScreen(
           }
         }
 
+        // Sort & Filtered Totals Strip
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
+          InventorySortOption.entries.forEach { sortOpt ->
+            ShadcnFilterPill(
+              selected = uiState.sortOption == sortOpt,
+              onClick = { onSortSelect(sortOpt) },
+              label = sortOpt.label,
+              modifier = Modifier.testTag("sort_${sortOpt.name.lowercase()}"),
+            )
+          }
+        }
+
         Surface(
           shape = MaterialTheme.shapes.medium,
           color = semantic.mutedSurface,
           border = BorderStroke(1.dp, semantic.cardBorder),
         ) {
-          Row(
-            modifier =
-              Modifier.fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Text(
-              text = "+/− Tag:",
-              style = MaterialTheme.typography.labelMedium,
-              color = scheme.onSurfaceVariant,
-            )
-            MovementReason.entries.forEach { reason ->
-              ShadcnFilterPill(
-                selected = inlineStepReason == reason,
-                onClick = { inlineStepReason = reason },
-                label = reason.label,
-                modifier = Modifier.testTag("inline_reason_${reason.code}"),
+          Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .horizontalScroll(rememberScrollState())
+                  .padding(horizontal = 10.dp, vertical = 6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Text(
+                text = "+/− Tag:",
+                style = MaterialTheme.typography.labelMedium,
+                color = scheme.onSurfaceVariant,
               )
+              MovementReason.entries.forEach { reason ->
+                ShadcnFilterPill(
+                  selected = inlineStepReason == reason,
+                  onClick = { inlineStepReason = reason },
+                  label = reason.label,
+                  modifier = Modifier.testTag("inline_reason_${reason.code}"),
+                )
+              }
+            }
+            if (uiState.items.isNotEmpty()) {
+              HorizontalDivider(color = semantic.cardBorder)
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Text(
+                  text = "${uiState.items.size} items · ${uiState.totalUnits} units",
+                  style = LedgerNumberSmall,
+                  color = scheme.onSurfaceVariant,
+                )
+                Text(
+                  text = "Cost ${MoneyFormat.formatCents(uiState.totalCostCents, currency)} · Retail ${MoneyFormat.formatCents(uiState.totalRetailCents, currency)}",
+                  style = LedgerNumberSmall,
+                  color = scheme.onSurface,
+                )
+              }
             }
           }
         }
@@ -262,6 +304,7 @@ fun InventoryScreen(
               onStepPlus = {
                 onAdjustStock(item.id, 1, inlineStepReason, "Inline +1 (${inlineStepReason.label})")
               },
+              onQuickSell = { onQuickSellItem(item) },
               onRestock = { restockTarget = item },
               onAdjust = { adjustTarget = item },
               onPriceCalc = { onOpenPricingForItem(item) },
@@ -391,6 +434,7 @@ private fun InventoryItemCard(
   inlineReason: MovementReason,
   onStepMinus: () -> Unit,
   onStepPlus: () -> Unit,
+  onQuickSell: () -> Unit,
   onRestock: () -> Unit,
   onAdjust: () -> Unit,
   onPriceCalc: () -> Unit,
@@ -512,6 +556,13 @@ private fun InventoryItemCard(
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
+        if (item.quantity > 0) {
+          TextButton(onClick = onQuickSell, modifier = Modifier.testTag("quick_sell_btn_${item.id}")) {
+            Icon(Icons.Rounded.PointOfSale, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Sell")
+          }
+        }
         TextButton(onClick = onRestock, modifier = Modifier.testTag("restock_btn_${item.id}")) {
           Icon(Icons.Rounded.LocalShipping, contentDescription = null, modifier = Modifier.size(15.dp))
           Spacer(Modifier.width(4.dp))

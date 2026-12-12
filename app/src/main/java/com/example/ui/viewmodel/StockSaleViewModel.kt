@@ -12,8 +12,10 @@ import com.example.data.repository.StockSaleRepository
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CartLine
 import com.example.domain.model.CurrencyOption
+import com.example.domain.model.InventorySortOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.MovementReason
+import com.example.domain.model.PaymentBreakdown
 import com.example.domain.model.PaymentMethod
 import com.example.domain.model.PriceRoundingRule
 import com.example.domain.model.PricingCalculator
@@ -23,6 +25,8 @@ import com.example.domain.model.PricingMode
 import com.example.domain.model.ProfitSnapshot
 import com.example.domain.model.SnapshotPeriod
 import com.example.domain.model.StockStatus
+import com.example.domain.model.ThemePreference
+import com.example.domain.model.TopItemStat
 import com.example.domain.model.TrendBucket
 import com.example.domain.model.TrendGranularity
 import java.util.Calendar
@@ -45,11 +49,16 @@ data class InventoryUiState(
   val searchQuery: String = "",
   val selectedCategory: String? = null,
   val selectedStatus: StockStatus? = null,
+  val sortOption: InventorySortOption = InventorySortOption.RECENT,
+  val totalUnits: Int = 0,
+  val totalCostCents: Long = 0L,
+  val totalRetailCents: Long = 0L,
 )
 
 data class SellUiState(
   val cartLines: List<CartLine> = emptyList(),
   val discountInput: String = "",
+  val cashTenderedInput: String = "",
   val paymentMethod: PaymentMethod = PaymentMethod.CASH,
   val note: String = "",
   val searchQuery: String = "",
@@ -66,6 +75,12 @@ data class SellUiState(
 
   val totalCents: Long
     get() = (subtotalCents - parsedDiscountCents).coerceAtLeast(0L)
+
+  val parsedCashTenderedCents: Long?
+    get() = MoneyFormat.parseCentsOrNull(cashTenderedInput)
+
+  val changeDueCents: Long?
+    get() = parsedCashTenderedCents?.let { it - totalCents }
 
   val estimatedProfitCents: Long
     get() = totalCents - totalCostCents
@@ -135,17 +150,19 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
       initialValue = emptyList(),
     )
 
-  // Inventory Filters
+  // Inventory Filters & Sort
   private val _invSearchQuery = MutableStateFlow("")
   private val _invSelectedCategory = MutableStateFlow<String?>(null)
   private val _invSelectedStatus = MutableStateFlow<StockStatus?>(null)
+  private val _invSortOption = MutableStateFlow(InventorySortOption.RECENT)
 
   val inventoryUiState: StateFlow<InventoryUiState> =
-    combine(allItems, _invSearchQuery, _invSelectedCategory, _invSelectedStatus) {
+    combine(allItems, _invSearchQuery, _invSelectedCategory, _invSelectedStatus, _invSortOption) {
       items,
       query,
       category,
-      status ->
+      status,
+      sortOption ->
       val categories = items.map { it.category }.distinct().sorted()
       val q = query.trim().lowercase()
       val filtered =
@@ -160,12 +177,27 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           val matchesStatus = status == null || itemStatus == status
           matchesQuery && matchesCat && matchesStatus
         }
+      val sorted =
+        when (sortOption) {
+          InventorySortOption.RECENT -> filtered.sortedByDescending { it.updatedAt }
+          InventorySortOption.LOW_STOCK -> filtered.sortedWith(compareBy<InventoryItemEntity> { it.quantity }.thenBy { it.name.lowercase() })
+          InventorySortOption.NAME -> filtered.sortedBy { it.name.lowercase() }
+          InventorySortOption.VALUE -> filtered.sortedByDescending { it.sellPriceCents * it.quantity }
+          InventorySortOption.MARGIN ->
+            filtered.sortedByDescending {
+              MoneyFormat.calculateMarginPercent(it.sellPriceCents, it.costCents)
+            }
+        }
       InventoryUiState(
-        items = filtered,
+        items = sorted,
         categories = categories,
         searchQuery = query,
         selectedCategory = category,
         selectedStatus = status,
+        sortOption = sortOption,
+        totalUnits = sorted.sumOf { it.quantity },
+        totalCostCents = sorted.sumOf { it.costCents * it.quantity },
+        totalRetailCents = sorted.sumOf { it.sellPriceCents * it.quantity },
       )
     }.stateIn(
       scope = viewModelScope,
@@ -235,9 +267,50 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
   private val _movementReasonFilter = MutableStateFlow<MovementReason?>(null)
   val movementReasonFilter: StateFlow<MovementReason?> = _movementReasonFilter.asStateFlow()
 
+  private val _historySearchQuery = MutableStateFlow("")
+  val historySearchQuery: StateFlow<String> = _historySearchQuery.asStateFlow()
+
+  private val _historyPaymentFilter = MutableStateFlow<PaymentMethod?>(null)
+  val historyPaymentFilter: StateFlow<PaymentMethod?> = _historyPaymentFilter.asStateFlow()
+
+  private val _historyShowVoided = MutableStateFlow(true)
+  val historyShowVoided: StateFlow<Boolean> = _historyShowVoided.asStateFlow()
+
+  val filteredSales: StateFlow<List<SaleWithLineItems>> =
+    combine(allSales, _historySearchQuery, _historyPaymentFilter, _historyShowVoided) {
+      sales,
+      query,
+      paymentFilter,
+      showVoided ->
+      val q = query.trim().lowercase()
+      sales.filter { sw ->
+        val s = sw.sale
+        val matchesVoid = showVoided || !s.isVoided
+        val matchesPayment = paymentFilter == null || s.paymentMethod.equals(paymentFilter.code, ignoreCase = true)
+        val matchesQuery =
+          q.isEmpty() ||
+            s.saleNumber.lowercase().contains(q) ||
+            s.note.lowercase().contains(q) ||
+            sw.lineItems.any { it.itemNameSnapshot.lowercase().contains(q) || it.itemSkuSnapshot.lowercase().contains(q) }
+        matchesVoid && matchesPayment && matchesQuery
+      }
+    }.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = emptyList(),
+    )
+
   val filteredMovements: StateFlow<List<StockMovementEntity>> =
-    combine(allMovements, _movementReasonFilter) { movements, reason ->
-      if (reason == null) movements else movements.filter { it.reason == reason.code }
+    combine(allMovements, _movementReasonFilter, _historySearchQuery) { movements, reason, query ->
+      val q = query.trim().lowercase()
+      movements.filter { m ->
+        val matchesReason = reason == null || m.reason == reason.code
+        val matchesQuery =
+          q.isEmpty() ||
+            m.itemNameSnapshot.lowercase().contains(q) ||
+            m.note.lowercase().contains(q)
+        matchesReason && matchesQuery
+      }
     }.stateIn(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(5000),
@@ -292,6 +365,10 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     _invSelectedStatus.value = status
   }
 
+  fun setInventorySort(sort: InventorySortOption) {
+    _invSortOption.value = sort
+  }
+
   // Dashboard Actions
   fun setSnapshotPeriod(period: SnapshotPeriod) {
     _snapshotPeriod.value = period
@@ -304,6 +381,18 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
   // History Filter Actions
   fun setMovementReasonFilter(reason: MovementReason?) {
     _movementReasonFilter.value = reason
+  }
+
+  fun setHistorySearchQuery(query: String) {
+    _historySearchQuery.value = query
+  }
+
+  fun setHistoryPaymentFilter(method: PaymentMethod?) {
+    _historyPaymentFilter.value = method
+  }
+
+  fun setHistoryShowVoided(show: Boolean) {
+    _historyShowVoided.value = show
   }
 
   // Inventory CRUD & Adjustments
@@ -511,9 +600,34 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
+  fun setCartLineQuantity(itemId: Long, targetQuantity: Int) {
+    var message: String? = null
+    _sellState.update { state ->
+      val updated =
+        state.cartLines.mapNotNull { line ->
+          if (line.itemId != itemId) {
+            line
+          } else if (targetQuantity <= 0) {
+            null
+          } else if (targetQuantity > line.availableQuantity) {
+            message = "Max available stock is ${line.availableQuantity} for ${line.itemName}"
+            line.copy(quantity = line.availableQuantity)
+          } else {
+            line.copy(quantity = targetQuantity)
+          }
+        }
+      state.copy(cartLines = updated)
+    }
+    message?.let { _messages.tryEmit(it) }
+  }
+
+  fun setSellCashTenderedInput(input: String) {
+    _sellState.update { it.copy(cashTenderedInput = input) }
+  }
+
   fun clearCart() {
     _sellState.update {
-      it.copy(cartLines = emptyList(), discountInput = "", note = "")
+      it.copy(cartLines = emptyList(), discountInput = "", cashTenderedInput = "", note = "")
     }
   }
 
@@ -546,6 +660,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           it.copy(
             cartLines = emptyList(),
             discountInput = "",
+            cashTenderedInput = "",
             note = "",
             isSubmitting = false,
           )
@@ -566,7 +681,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     }
   }
 
-  // Settings
+  // Settings & Data Management
   fun updateCurrency(currency: CurrencyOption) {
     viewModelScope.launch { repository.updateCurrency(currency) }
   }
@@ -577,6 +692,30 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun updateDynamicColor(enabled: Boolean) {
     viewModelScope.launch { repository.updateDynamicColor(enabled) }
+  }
+
+  fun updateThemePreference(preference: ThemePreference) {
+    viewModelScope.launch { repository.updateThemePreference(preference) }
+  }
+
+  fun loadSampleCatalog() {
+    viewModelScope.launch {
+      runCatching { repository.loadSampleCatalog() }
+        .onSuccess { _messages.tryEmit("Sample catalog & sales loaded") }
+        .onFailure { _messages.tryEmit(it.message ?: "Could not load sample catalog") }
+    }
+  }
+
+  fun clearAllData() {
+    viewModelScope.launch {
+      runCatching { repository.clearAllData() }
+        .onSuccess {
+          clearCart()
+          unlinkPricingItem()
+          _messages.tryEmit("All local inventory, sales & movement records cleared")
+        }
+        .onFailure { _messages.tryEmit(it.message ?: "Failed to clear data") }
+    }
   }
 
   // Export & Import
@@ -742,6 +881,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     var totalUnits = 0
     var costValue = 0L
     var retailValue = 0L
+    var inCount = 0
     var lowCount = 0
     var outCount = 0
 
@@ -750,9 +890,9 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
       costValue += item.costCents * item.quantity
       retailValue += item.sellPriceCents * item.quantity
       when (StockStatus.fromCounts(item.quantity, item.reorderLevel)) {
+        StockStatus.IN_STOCK -> inCount++
         StockStatus.LOW_STOCK -> lowCount++
         StockStatus.OUT_OF_STOCK -> outCount++
-        StockStatus.IN_STOCK -> Unit
       }
     }
 
@@ -783,6 +923,55 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     val profit = revenue - cogs
     val margin = MoneyFormat.calculateMarginPercent(revenue, cogs)
 
+    // Top performing items in period
+    val itemAgg = mutableMapOf<String, Triple<Int, Long, Long>>() // name -> (units, rev, cost)
+    for (sw in activeSales) {
+      val s = sw.sale
+      // Allocate sale-level discount proportionally across line items when computing item net revenue
+      val discountRatio =
+        if (s.subtotalCents > 0L && s.discountCents > 0L) {
+          (s.totalCents.toDouble() / s.subtotalCents.toDouble())
+        } else {
+          1.0
+        }
+      for (line in sw.lineItems) {
+        val adjRev = (line.lineTotalCents * discountRatio).toLong()
+        val prev = itemAgg[line.itemNameSnapshot] ?: Triple(0, 0L, 0L)
+        itemAgg[line.itemNameSnapshot] =
+          Triple(
+            prev.first + line.quantity,
+            prev.second + adjRev,
+            prev.third + line.lineCostCents,
+          )
+      }
+    }
+    val topItems =
+      itemAgg.entries
+        .map { (name, agg) ->
+          TopItemStat(
+            itemName = name,
+            unitsSold = agg.first,
+            revenueCents = agg.second,
+            profitCents = agg.second - agg.third,
+          )
+        }
+        .sortedByDescending { it.profitCents }
+        .take(4)
+
+    // Payment method mix in period
+    val paymentBreakdown =
+      PaymentMethod.entries
+        .map { method ->
+          val matching = activeSales.filter { it.sale.paymentMethod == method.code }
+          PaymentBreakdown(
+            method = method,
+            totalCents = matching.sumOf { it.sale.totalCents },
+            count = matching.size,
+          )
+        }
+        .filter { it.count > 0 }
+        .sortedByDescending { it.totalCents }
+
     val allActiveSales = sales.filter { !it.sale.isVoided }
     val buckets =
       when (granularity) {
@@ -802,9 +991,12 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
       marginPercent = margin,
       salesCount = activeSales.size,
       voidedCount = voidedSalesCount,
+      inStockCount = inCount,
       lowStockCount = lowCount,
       outOfStockCount = outCount,
       trendBuckets = buckets,
+      topItems = topItems,
+      paymentBreakdown = paymentBreakdown,
     )
   }
 

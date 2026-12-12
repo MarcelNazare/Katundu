@@ -17,6 +17,25 @@ enum class CurrencyOption(
   }
 }
 
+enum class ThemePreference(val label: String) {
+  SYSTEM("System"),
+  LIGHT("Light"),
+  DARK("Dark");
+
+  companion object {
+    fun fromName(name: String): ThemePreference =
+      entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: SYSTEM
+  }
+}
+
+enum class InventorySortOption(val label: String) {
+  RECENT("Recent"),
+  LOW_STOCK("Low Stock"),
+  NAME("A–Z"),
+  VALUE("Value"),
+  MARGIN("Margin %"),
+}
+
 enum class StockStatus(val label: String) {
   IN_STOCK("In Stock"),
   LOW_STOCK("Low Stock"),
@@ -75,6 +94,7 @@ data class AppSettings(
   val taxRateBps: Int = 1600, // 16.00%
   val taxInclusive: Boolean = true,
   val useDynamicColor: Boolean = false,
+  val themePreference: ThemePreference = ThemePreference.SYSTEM,
 )
 
 data class CartLine(
@@ -103,6 +123,22 @@ data class TrendBucket(
   val saleCount: Int,
 )
 
+data class TopItemStat(
+  val itemName: String,
+  val unitsSold: Int,
+  val revenueCents: Long,
+  val profitCents: Long,
+) {
+  val marginPercent: Double
+    get() = if (revenueCents > 0L) (profitCents.toDouble() / revenueCents.toDouble()) * 100.0 else 0.0
+}
+
+data class PaymentBreakdown(
+  val method: PaymentMethod,
+  val totalCents: Long,
+  val count: Int,
+)
+
 data class ProfitSnapshot(
   val totalInventoryUnits: Int = 0,
   val totalSkuCount: Int = 0,
@@ -115,9 +151,12 @@ data class ProfitSnapshot(
   val marginPercent: Double = 0.0,
   val salesCount: Int = 0,
   val voidedCount: Int = 0,
+  val inStockCount: Int = 0,
   val lowStockCount: Int = 0,
   val outOfStockCount: Int = 0,
   val trendBuckets: List<TrendBucket> = emptyList(),
+  val topItems: List<TopItemStat> = emptyList(),
+  val paymentBreakdown: List<PaymentBreakdown> = emptyList(),
 )
 
 data class TaxDisplayInfo(

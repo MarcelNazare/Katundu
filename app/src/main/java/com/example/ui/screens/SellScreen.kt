@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +38,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.local.InventoryItemEntity
 import com.example.domain.model.AppSettings
+import com.example.domain.model.CartLine
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.PaymentMethod
 import com.example.domain.model.StockStatus
@@ -61,6 +67,7 @@ import com.example.ui.theme.LedgerNumberMedium
 import com.example.ui.theme.LedgerNumberSmall
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.viewmodel.SellUiState
+import kotlin.math.ceil
 
 @Composable
 fun SellScreen(
@@ -71,14 +78,18 @@ fun SellScreen(
   onAddItem: (InventoryItemEntity) -> Unit,
   onIncrementLine: (Long) -> Unit,
   onDecrementLine: (Long) -> Unit,
+  onSetLineQuantity: (Long, Int) -> Unit,
   onClearCart: () -> Unit,
   onDiscountChange: (String) -> Unit,
+  onCashTenderedChange: (String) -> Unit,
   onPaymentMethodSelect: (PaymentMethod) -> Unit,
   onNoteChange: (String) -> Unit,
   onCompleteSale: () -> Unit,
   onNavigateToInventory: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  var editQtyTarget by remember { mutableStateOf<CartLine?>(null) }
+
   val scheme = MaterialTheme.colorScheme
   val semantic = LocalSemanticColors.current
   val currency = settings.currency
@@ -179,11 +190,19 @@ fun SellScreen(
                           Icon(Icons.Rounded.Remove, contentDescription = "Decrease ${line.itemName}", modifier = Modifier.size(16.dp))
                         }
                       }
-                      Text(
-                        text = "${line.quantity}",
-                        style = LedgerNumberMedium,
-                        modifier = Modifier.padding(horizontal = 6.dp),
-                      )
+                      Surface(
+                        onClick = { editQtyTarget = line },
+                        shape = RoundedCornerShape(6.dp),
+                        color = scheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, semantic.cardBorder),
+                        modifier = Modifier.testTag("cart_qty_pill_${line.itemId}"),
+                      ) {
+                        Text(
+                          text = "${line.quantity}",
+                          style = LedgerNumberMedium,
+                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                        )
+                      }
                       Surface(
                         onClick = { onIncrementLine(line.itemId) },
                         enabled = line.quantity < line.availableQuantity,
@@ -240,6 +259,69 @@ fun SellScreen(
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.weight(1.2f).testTag("sale_note_input"),
                   )
+                }
+
+                // Cash Tendered & Change Due Calculator
+                if (sellState.paymentMethod == PaymentMethod.CASH) {
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = semantic.mutedSurface,
+                    border = BorderStroke(1.dp, semantic.cardBorder),
+                  ) {
+                    Column(
+                      modifier = Modifier.fillMaxWidth().padding(12.dp),
+                      verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        Text("Cash Tendered", style = MaterialTheme.typography.labelLarge)
+                        sellState.changeDueCents?.let { change ->
+                          Text(
+                            text =
+                              if (change >= 0L) "Change ${MoneyFormat.formatCents(change, currency)}"
+                              else "Short ${MoneyFormat.formatCents(-change, currency)}",
+                            style = LedgerNumberMedium,
+                            color = if (change >= 0L) semantic.profit else scheme.error,
+                            modifier = Modifier.testTag("cash_change_due"),
+                          )
+                        }
+                      }
+
+                      OutlinedTextField(
+                        value = sellState.cashTenderedInput,
+                        onValueChange = onCashTenderedChange,
+                        placeholder = { Text("Enter amount received (${currency.symbol})") },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        modifier = Modifier.fillMaxWidth().testTag("cash_tendered_input"),
+                      )
+
+                      // Quick tendered chips
+                      val totalMajor = (sellState.totalCents / 100.0)
+                      val next10 = (ceil(totalMajor / 10.0) * 10.0).toLong().coerceAtLeast(10L) * 100L
+                      val next50 = (ceil(totalMajor / 50.0) * 50.0).toLong().coerceAtLeast(50L) * 100L
+                      val next100 = (ceil(totalMajor / 100.0) * 100.0).toLong().coerceAtLeast(100L) * 100L
+                      val quickAmounts = listOf(sellState.totalCents, next10, next50, next100).distinct()
+
+                      Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                      ) {
+                        quickAmounts.forEach { amt ->
+                          val label = if (amt == sellState.totalCents) "Exact" else MoneyFormat.formatCents(amt, currency)
+                          ShadcnFilterPill(
+                            selected = sellState.parsedCashTenderedCents == amt,
+                            label = label,
+                            onClick = { onCashTenderedChange(MoneyFormat.formatCentsPlain(amt)) },
+                          )
+                        }
+                      }
+                    }
+                  }
                 }
 
                 Surface(
@@ -388,6 +470,48 @@ fun SellScreen(
         item { Spacer(Modifier.height(16.dp)) }
       }
     }
+  }
+
+  editQtyTarget?.let { line ->
+    var qtyText by remember(line) { mutableStateOf(line.quantity.toString()) }
+    AlertDialog(
+      onDismissRequest = { editQtyTarget = null },
+      shape = RoundedCornerShape(10.dp),
+      containerColor = scheme.surfaceContainerLowest,
+      title = { Text("Set Quantity", style = MaterialTheme.typography.titleLarge) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "${line.itemName} (available: ${line.availableQuantity})",
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+          )
+          OutlinedTextField(
+            value = qtyText,
+            onValueChange = { if (it.all(Char::isDigit)) qtyText = it },
+            label = { Text("Quantity") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth().testTag("cart_exact_qty_input"),
+          )
+        }
+      },
+      confirmButton = {
+        ShadcnPrimaryButton(
+          onClick = {
+            val parsed = qtyText.toIntOrNull() ?: 0
+            onSetLineQuantity(line.itemId, parsed)
+            editQtyTarget = null
+          },
+        ) {
+          Text("Update")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { editQtyTarget = null }) { Text("Cancel") }
+      },
+    )
   }
 }
 
