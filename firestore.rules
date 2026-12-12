@@ -1,0 +1,221 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAccountType(t) {
+      return t in ['CASH', 'MOBILE_MONEY', 'BANK', 'SAVINGS_VAULT', 'CREDIT_CARD'];
+    }
+
+    function isValidTxType(t) {
+      return t in ['INCOME', 'EXPENSE', 'TRANSFER'];
+    }
+
+    function isValidBucket(b) {
+      return b in ['NEEDS', 'WANTS', 'SAVINGS', 'INCOME', 'TRANSFER'];
+    }
+
+    function isValidFrequency(f) {
+      return f in ['WEEKLY', 'BIWEEKLY', 'MONTHLY', 'YEARLY'];
+    }
+
+    function isValidFinanceAccount(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.accountType is string && isValidAccountType(data.accountType) &&
+             data.balanceCents is int && data.balanceCents >= -100000000000 && data.balanceCents <= 100000000000 &&
+             data.archived is bool &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFinanceBudget(data) {
+      return data.monthlyIncomeCents is int && data.monthlyIncomeCents >= 0 && data.monthlyIncomeCents <= 100000000000 &&
+             data.needsPercent is int && data.needsPercent >= 0 && data.needsPercent <= 100 &&
+             data.wantsPercent is int && data.wantsPercent >= 0 && data.wantsPercent <= 100 &&
+             data.savingsPercent is int && data.savingsPercent >= 0 && data.savingsPercent <= 100 &&
+             (data.needsPercent + data.wantsPercent + data.savingsPercent) == 100 &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFinanceTransaction(data) {
+      return data.amountCents is int && data.amountCents > 0 && data.amountCents <= 100000000000 &&
+             data.dateMillis is int && data.dateMillis > 0 &&
+             data.txType is string && isValidTxType(data.txType) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.bucket is string && isValidBucket(data.bucket) &&
+             data.accountSyncId is string && isValidId(data.accountSyncId) &&
+             (!('toAccountSyncId' in data) || (data.toAccountSyncId is string && isValidId(data.toAccountSyncId))) &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.hasReceipt is bool &&
+             (!('recurringRuleSyncId' in data) || (data.recurringRuleSyncId is string && isValidId(data.recurringRuleSyncId))) &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFinanceRecurringRule(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.amountCents is int && data.amountCents > 0 && data.amountCents <= 100000000000 &&
+             data.txType is string && isValidTxType(data.txType) &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.bucket is string && isValidBucket(data.bucket) &&
+             data.accountSyncId is string && isValidId(data.accountSyncId) &&
+             (!('toAccountSyncId' in data) || (data.toAccountSyncId is string && isValidId(data.toAccountSyncId))) &&
+             data.frequency is string && isValidFrequency(data.frequency) &&
+             data.nextDueDateMillis is int && data.nextDueDateMillis > 0 &&
+             (!('lastGeneratedMillis' in data) || (data.lastGeneratedMillis is int && data.lastGeneratedMillis > 0)) &&
+             data.active is bool &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.clientUpdatedAt is int && data.clientUpdatedAt >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/financeAccounts/{accountId} {
+      allow get: if isOwner(userId) && isValidId(accountId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(accountId) &&
+                       incoming().keys().hasAll([
+                         'name', 'accountType', 'balanceCents', 'archived',
+                         'clientUpdatedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'accountType', 'balanceCents', 'archived',
+                         'clientUpdatedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFinanceAccount(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(accountId) &&
+                       isValidFinanceAccount(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'accountType', 'balanceCents', 'archived',
+                         'clientUpdatedAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(accountId);
+    }
+
+    match /users/{userId}/financeBudgets/{monthKey} {
+      allow get: if isOwner(userId) && isValidId(monthKey);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(monthKey) &&
+                       incoming().keys().hasAll([
+                         'monthlyIncomeCents', 'needsPercent', 'wantsPercent',
+                         'savingsPercent', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'monthlyIncomeCents', 'needsPercent', 'wantsPercent',
+                         'savingsPercent', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFinanceBudget(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(monthKey) &&
+                       isValidFinanceBudget(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'monthlyIncomeCents', 'needsPercent', 'wantsPercent',
+                         'savingsPercent', 'clientUpdatedAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(monthKey);
+    }
+
+    match /users/{userId}/financeTransactions/{txId} {
+      allow get: if isOwner(userId) && isValidId(txId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(txId) &&
+                       incoming().keys().hasAll([
+                         'amountCents', 'dateMillis', 'txType', 'category', 'bucket',
+                         'accountSyncId', 'notes', 'hasReceipt', 'clientUpdatedAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'amountCents', 'dateMillis', 'txType', 'category', 'bucket',
+                         'accountSyncId', 'toAccountSyncId', 'notes', 'hasReceipt',
+                         'recurringRuleSyncId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFinanceTransaction(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(txId) &&
+                       isValidFinanceTransaction(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'amountCents', 'dateMillis', 'txType', 'category', 'bucket',
+                         'accountSyncId', 'toAccountSyncId', 'notes', 'hasReceipt',
+                         'recurringRuleSyncId', 'clientUpdatedAt', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(txId);
+    }
+
+    match /users/{userId}/financeRecurring/{ruleId} {
+      allow get: if isOwner(userId) && isValidId(ruleId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(ruleId) &&
+                       incoming().keys().hasAll([
+                         'title', 'amountCents', 'txType', 'category', 'bucket',
+                         'accountSyncId', 'frequency', 'nextDueDateMillis',
+                         'active', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'amountCents', 'txType', 'category', 'bucket',
+                         'accountSyncId', 'toAccountSyncId', 'frequency', 'nextDueDateMillis',
+                         'lastGeneratedMillis', 'active', 'notes', 'clientUpdatedAt',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFinanceRecurringRule(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(ruleId) &&
+                       isValidFinanceRecurringRule(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'amountCents', 'txType', 'category', 'bucket',
+                         'accountSyncId', 'toAccountSyncId', 'frequency', 'nextDueDateMillis',
+                         'lastGeneratedMillis', 'active', 'notes', 'clientUpdatedAt',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(ruleId);
+    }
+  }
+}

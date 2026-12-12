@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "FinanceAccount": {
+      "title": "FinanceAccount",
+      "description": "A user-owned financial ledger account such as Cash, Mobile Money, Bank, or Savings Vault.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Display name of the account (1 to 60 characters)."
+        },
+        "accountType": {
+          "type": "string",
+          "enum": ["CASH", "MOBILE_MONEY", "BANK", "SAVINGS_VAULT", "CREDIT_CARD"],
+          "description": "Type of financial account."
+        },
+        "balanceCents": {
+          "type": "integer",
+          "description": "Current account balance in exact minor currency units (cents)."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the account is archived from active quick-entry."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millisecond timestamp used for local-first sync reconciliation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "name",
+        "accountType",
+        "balanceCents",
+        "archived",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinanceBudget": {
+      "title": "FinanceBudget",
+      "description": "Monthly 50/30/20 income and budget allocation percentages keyed by YYYY-MM.",
+      "type": "object",
+      "properties": {
+        "monthlyIncomeCents": {
+          "type": "integer",
+          "description": "Target net monthly income in exact cents."
+        },
+        "needsPercent": {
+          "type": "integer",
+          "description": "Needs bucket allocation percentage (0..100)."
+        },
+        "wantsPercent": {
+          "type": "integer",
+          "description": "Wants bucket allocation percentage (0..100)."
+        },
+        "savingsPercent": {
+          "type": "integer",
+          "description": "Savings and debt payoff bucket allocation percentage (0..100)."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millisecond timestamp used for local-first sync reconciliation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "monthlyIncomeCents",
+        "needsPercent",
+        "wantsPercent",
+        "savingsPercent",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinanceTransaction": {
+      "title": "FinanceTransaction",
+      "description": "A single income, expense, or inter-account transfer ledger entry.",
+      "type": "object",
+      "properties": {
+        "amountCents": {
+          "type": "integer",
+          "description": "Positive transaction amount in exact cents."
+        },
+        "dateMillis": {
+          "type": "integer",
+          "description": "Effective transaction date in epoch milliseconds."
+        },
+        "txType": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE", "TRANSFER"],
+          "description": "Transaction direction type."
+        },
+        "category": {
+          "type": "string",
+          "description": "Sub-category label such as Groceries, Rent, Salary, Dining."
+        },
+        "bucket": {
+          "type": "string",
+          "enum": ["NEEDS", "WANTS", "SAVINGS", "INCOME", "TRANSFER"],
+          "description": "50/30/20 rule bucket mapping."
+        },
+        "accountSyncId": {
+          "type": "string",
+          "description": "Sync UUID of the primary/source account."
+        },
+        "toAccountSyncId": {
+          "type": "string",
+          "description": "Optional sync UUID of the destination account for transfers."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes up to 300 characters."
+        },
+        "hasReceipt": {
+          "type": "boolean",
+          "description": "Indicates whether a receipt photo is attached on the originating device."
+        },
+        "recurringRuleSyncId": {
+          "type": "string",
+          "description": "Optional sync UUID of the recurring rule that auto-generated this entry."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millisecond timestamp used for local-first sync reconciliation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "amountCents",
+        "dateMillis",
+        "txType",
+        "category",
+        "bucket",
+        "accountSyncId",
+        "notes",
+        "hasReceipt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FinanceRecurringRule": {
+      "title": "FinanceRecurringRule",
+      "description": "A scheduled recurring transaction template (rent, salary, subscriptions).",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Short descriptive title of the recurring item."
+        },
+        "amountCents": {
+          "type": "integer",
+          "description": "Positive transaction amount in exact cents."
+        },
+        "txType": {
+          "type": "string",
+          "enum": ["INCOME", "EXPENSE", "TRANSFER"],
+          "description": "Transaction direction type."
+        },
+        "category": {
+          "type": "string",
+          "description": "Sub-category label."
+        },
+        "bucket": {
+          "type": "string",
+          "enum": ["NEEDS", "WANTS", "SAVINGS", "INCOME", "TRANSFER"],
+          "description": "50/30/20 rule bucket mapping."
+        },
+        "accountSyncId": {
+          "type": "string",
+          "description": "Sync UUID of the primary/source account."
+        },
+        "toAccountSyncId": {
+          "type": "string",
+          "description": "Optional destination account sync UUID for recurring transfers."
+        },
+        "frequency": {
+          "type": "string",
+          "enum": ["WEEKLY", "BIWEEKLY", "MONTHLY", "YEARLY"],
+          "description": "Recurrence interval."
+        },
+        "nextDueDateMillis": {
+          "type": "integer",
+          "description": "Epoch milliseconds of the next scheduled occurrence."
+        },
+        "lastGeneratedMillis": {
+          "type": "integer",
+          "description": "Optional epoch milliseconds of the last auto-posted occurrence."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the recurring schedule is active."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional template notes up to 300 characters."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client epoch millisecond timestamp used for local-first sync reconciliation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp populated by FieldValue.serverTimestamp() on update."
+        }
+      },
+      "required": [
+        "title",
+        "amountCents",
+        "txType",
+        "category",
+        "bucket",
+        "accountSyncId",
+        "frequency",
+        "nextDueDateMillis",
+        "active",
+        "notes",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/financeAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/FinanceAccount" },
+      "description": "User-owned multi-account ledger entries for optional cloud backup and sync."
+    },
+    "/users/{userId}/financeBudgets/{monthKey}": {
+      "schema": { "$ref": "#/entities/FinanceBudget" },
+      "description": "User-owned monthly 50/30/20 income and budget split settings."
+    },
+    "/users/{userId}/financeTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/FinanceTransaction" },
+      "description": "User-owned daily income, expense, and transfer ledger entries."
+    },
+    "/users/{userId}/financeRecurring/{ruleId}": {
+      "schema": { "$ref": "#/entities/FinanceRecurringRule" },
+      "description": "User-owned recurring transaction schedules."
+    }
+  }
+}

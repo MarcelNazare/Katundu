@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
@@ -104,6 +106,7 @@ fun DashboardScreen(
   onNavigateToPricing: () -> Unit,
   onLoadSampleCatalog: () -> Unit,
   onRestockItem: (itemId: Long, qty: Int, unitCostCents: Long, updateRef: Boolean, note: String) -> Unit,
+  onNavigateToFinance: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var restockTarget by remember { mutableStateOf<InventoryItemEntity?>(null) }
@@ -275,6 +278,54 @@ fun DashboardScreen(
                 Text("Manage Stock")
               }
             }
+          }
+        }
+      }
+
+      // Personal Finance Shortcut Card
+      item {
+        ShadcnCard(
+          containerColor = scheme.surfaceContainerLowest,
+          onClick = onNavigateToFinance,
+          modifier = Modifier.testTag("dashboard_finance_shortcut_card"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Row(
+              modifier = Modifier.weight(1f),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = semantic.mutedSurface,
+                border = BorderStroke(1.dp, semantic.cardBorder),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.AccountBalanceWallet,
+                  contentDescription = null,
+                  tint = scheme.onSurface,
+                  modifier = Modifier.padding(10.dp).size(20.dp),
+                )
+              }
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Personal Finance & 50/30/20", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                  text = "Track expenses, accounts, recurring bills & charts",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = scheme.onSurfaceVariant,
+                )
+              }
+            }
+            Icon(
+              imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+              contentDescription = "Open Personal Finance",
+              tint = scheme.onSurfaceVariant,
+              modifier = Modifier.size(18.dp),
+            )
           }
         }
       }

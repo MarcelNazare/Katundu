@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.domain.model.AppSettings
@@ -23,6 +24,9 @@ class SettingsStore(private val context: Context) {
     val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
     val THEME_PREFERENCE = stringPreferencesKey("theme_preference")
     val HAS_DISMISSED_ONBOARDING = booleanPreferencesKey("has_dismissed_onboarding")
+    val HAS_SEEDED_FINANCE_ACCOUNTS = booleanPreferencesKey("has_seeded_finance_accounts")
+    val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
+    val LAST_SYNCED_AT_MILLIS = longPreferencesKey("last_synced_at_millis")
   }
 
   val settingsFlow: Flow<AppSettings> =
@@ -35,6 +39,9 @@ class SettingsStore(private val context: Context) {
         useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
         themePreference = ThemePreference.fromName(prefs[Keys.THEME_PREFERENCE] ?: ThemePreference.SYSTEM.name),
         hasDismissedOnboarding = prefs[Keys.HAS_DISMISSED_ONBOARDING] ?: false,
+        hasSeededFinanceAccounts = prefs[Keys.HAS_SEEDED_FINANCE_ACCOUNTS] ?: false,
+        cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false,
+        lastSyncedAtMillis = prefs[Keys.LAST_SYNCED_AT_MILLIS] ?: 0L,
       )
     }
 
@@ -62,6 +69,18 @@ class SettingsStore(private val context: Context) {
     context.dataStore.edit { it[Keys.HAS_DISMISSED_ONBOARDING] = dismissed }
   }
 
+  suspend fun markFinanceAccountsSeeded(seeded: Boolean = true) {
+    context.dataStore.edit { it[Keys.HAS_SEEDED_FINANCE_ACCOUNTS] = seeded }
+  }
+
+  suspend fun updateCloudSyncEnabled(enabled: Boolean) {
+    context.dataStore.edit { it[Keys.CLOUD_SYNC_ENABLED] = enabled }
+  }
+
+  suspend fun updateLastSyncedAt(epochMillis: Long) {
+    context.dataStore.edit { it[Keys.LAST_SYNCED_AT_MILLIS] = epochMillis }
+  }
+
   suspend fun applySettings(settings: AppSettings) {
     context.dataStore.edit {
       it[Keys.CURRENCY_CODE] = settings.currency.code
@@ -71,6 +90,9 @@ class SettingsStore(private val context: Context) {
       it[Keys.USE_DYNAMIC_COLOR] = settings.useDynamicColor
       it[Keys.THEME_PREFERENCE] = settings.themePreference.name
       it[Keys.HAS_DISMISSED_ONBOARDING] = settings.hasDismissedOnboarding
+      it[Keys.HAS_SEEDED_FINANCE_ACCOUNTS] = settings.hasSeededFinanceAccounts
+      it[Keys.CLOUD_SYNC_ENABLED] = settings.cloudSyncEnabled
+      it[Keys.LAST_SYNCED_AT_MILLIS] = settings.lastSyncedAtMillis
     }
   }
 }

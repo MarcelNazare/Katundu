@@ -14,12 +14,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,15 +29,23 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material.icons.outlined.PointOfSale
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -44,11 +54,17 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,9 +82,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -77,6 +97,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -84,10 +105,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.local.FinanceTransactionEntity
 import com.example.domain.model.FeedbackTone
 import com.example.domain.model.ThemePreference
 import com.example.domain.model.UiFeedback
+import com.example.ui.components.CloudSyncCard
+import com.example.ui.components.FinanceExportDialog
+import com.example.ui.components.QuickAddTransactionDialog
+import com.example.ui.components.attemptSilentGoogleSignIn
 import com.example.ui.screens.DashboardScreen
+import com.example.ui.screens.FinanceBudgetScreen
+import com.example.ui.screens.FinanceLedgerScreen
+import com.example.ui.screens.FinanceRecurringScreen
+import com.example.ui.screens.FinanceSummaryScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.InventoryScreen
 import com.example.ui.screens.PricingScreen
@@ -96,7 +126,11 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.LedgerNumberSmall
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.StockSaleTheme
+import com.example.ui.viewmodel.FinanceViewModel
 import com.example.ui.viewmodel.StockSaleViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -111,7 +145,20 @@ object Routes {
   const val PRICING = "pricing"
   const val HISTORY = "history"
   const val SETTINGS = "settings"
+
+  const val FINANCE_SUMMARY = "finance_summary"
+  const val FINANCE_BUDGET = "finance_budget"
+  const val FINANCE_LEDGER = "finance_ledger"
+  const val FINANCE_RECURRING = "finance_recurring"
 }
+
+private val FinanceRouteSet =
+  setOf(
+    Routes.FINANCE_SUMMARY,
+    Routes.FINANCE_BUDGET,
+    Routes.FINANCE_LEDGER,
+    Routes.FINANCE_RECURRING,
+  )
 
 private data class NavDestinationItem(
   val route: String,
@@ -160,6 +207,38 @@ private val TopNavItems =
     ),
   )
 
+private val FinanceNavItems =
+  listOf(
+    NavDestinationItem(
+      route = Routes.FINANCE_SUMMARY,
+      label = "Summary",
+      selectedIcon = Icons.Rounded.PieChart,
+      unselectedIcon = Icons.Outlined.PieChart,
+      testTag = "nav_finance_summary",
+    ),
+    NavDestinationItem(
+      route = Routes.FINANCE_BUDGET,
+      label = "Budget",
+      selectedIcon = Icons.Rounded.Tune,
+      unselectedIcon = Icons.Outlined.Tune,
+      testTag = "nav_finance_budget",
+    ),
+    NavDestinationItem(
+      route = Routes.FINANCE_LEDGER,
+      label = "Ledger",
+      selectedIcon = Icons.Rounded.AccountBalanceWallet,
+      unselectedIcon = Icons.Outlined.AccountBalanceWallet,
+      testTag = "nav_finance_ledger",
+    ),
+    NavDestinationItem(
+      route = Routes.FINANCE_RECURRING,
+      label = "Recurring",
+      selectedIcon = Icons.Rounded.Repeat,
+      unselectedIcon = Icons.Outlined.Repeat,
+      testTag = "nav_finance_recurring",
+    ),
+  )
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -170,7 +249,10 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
+fun StockSaleApp(
+  viewModel: StockSaleViewModel = viewModel(),
+  financeViewModel: FinanceViewModel = viewModel(),
+) {
   val settings by viewModel.settings.collectAsStateWithLifecycle()
   val inventoryUiState by viewModel.inventoryUiState.collectAsStateWithLifecycle()
   val allItems by viewModel.allItems.collectAsStateWithLifecycle()
@@ -187,12 +269,68 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
   val sellState by viewModel.sellState.collectAsStateWithLifecycle()
   val pricingUiState by viewModel.pricingUiState.collectAsStateWithLifecycle()
 
+  // Personal Finance state
+  val selectedMonthKey by financeViewModel.selectedMonthKey.collectAsStateWithLifecycle()
+  val financeAccounts by financeViewModel.accounts.collectAsStateWithLifecycle()
+  val financeMonthSummary by financeViewModel.monthSummary.collectAsStateWithLifecycle()
+  val financeBudgetAllocation by financeViewModel.budgetAllocation.collectAsStateWithLifecycle()
+  val financeCashFlowSeries by financeViewModel.cashFlowSeries.collectAsStateWithLifecycle()
+  val financeFilteredTxs by financeViewModel.filteredTransactions.collectAsStateWithLifecycle()
+  val financeLedgerFilters by financeViewModel.ledgerFilters.collectAsStateWithLifecycle()
+  val financeRecurringRules by financeViewModel.recurringRules.collectAsStateWithLifecycle()
+  val financeSyncState by financeViewModel.syncState.collectAsStateWithLifecycle()
+  val financeFeedback by financeViewModel.feedbackEvent.collectAsStateWithLifecycle()
+
+  LaunchedEffect(financeFeedback) {
+    financeFeedback?.let { (message, isError) ->
+      viewModel.emitMessage(message, isError = isError)
+      financeViewModel.clearFeedbackEvent()
+    }
+  }
+
   val activeFeedback by viewModel.activeFeedback.collectAsStateWithLifecycle()
   val navController = rememberNavController()
   val backStackEntry by navController.currentBackStackEntryAsState()
   val currentRoute = backStackEntry?.destination?.route ?: Routes.SNAPSHOT
+  val isFinanceMode = currentRoute in FinanceRouteSet
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val credentialManager = remember(context) { CredentialManager.create(context) }
+
+  var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+  DisposableEffect(Unit) {
+    val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
+    Firebase.auth.addAuthStateListener(listener)
+    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+  }
+
+  // Silent sign-in only if user previously opted into Cloud Sync
+  LaunchedEffect(settings.cloudSyncEnabled) {
+    if (settings.cloudSyncEnabled && Firebase.auth.currentUser == null) {
+      attemptSilentGoogleSignIn(
+        context = context,
+        credentialManager = credentialManager,
+        scope = scope,
+        onSuccess = {},
+      )
+    }
+  }
+
+  // Scope remote Firestore observer tightly to signed-in user + sync toggle
+  LaunchedEffect(currentUser?.uid, settings.cloudSyncEnabled) {
+    val uid = currentUser?.uid
+    if (uid != null && settings.cloudSyncEnabled) {
+      financeViewModel.startScopedCloudObserver(uid)
+      financeViewModel.syncNow()
+    } else {
+      financeViewModel.startScopedCloudObserver(null)
+    }
+  }
+
+  var showQuickAddTx by remember { mutableStateOf(false) }
+  var editingTx by remember { mutableStateOf<FinanceTransactionEntity?>(null) }
+  var showFinanceExportDialog by remember { mutableStateOf(false) }
+  var showCloudSyncDialog by remember { mutableStateOf(false) }
 
   val exportJsonLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -280,6 +418,38 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
       }
     }
 
+  val exportFinanceTxCsvLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+      if (uri != null) {
+        scope.launch {
+          runCatching {
+            val content = financeViewModel.buildFilteredTransactionsCsv(settings.currency)
+            writeUriText(context, uri, content)
+          }.onSuccess {
+            viewModel.emitMessage("Transactions CSV exported")
+          }.onFailure {
+            viewModel.emitMessage("Failed to export transactions CSV", isError = true)
+          }
+        }
+      }
+    }
+
+  val exportFinanceSummaryCsvLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+      if (uri != null) {
+        scope.launch {
+          runCatching {
+            val content = financeViewModel.buildMonthlySummaryCsv(settings.currency)
+            writeUriText(context, uri, content)
+          }.onSuccess {
+            viewModel.emitMessage("Monthly summary CSV exported")
+          }.onFailure {
+            viewModel.emitMessage("Failed to export monthly summary CSV", isError = true)
+          }
+        }
+      }
+    }
+
   val navigateTab: (String) -> Unit = { route ->
     navController.navigate(route) {
       popUpTo(navController.graph.findStartDestination().id) { saveState = true }
@@ -287,6 +457,8 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
       restoreState = true
     }
   }
+
+  val activeNavItems = if (isFinanceMode) FinanceNavItems else TopNavItems
 
   val darkTheme =
     when (settings.themePreference) {
@@ -353,7 +525,34 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 }
               },
             )
+            if (currentRoute != Routes.SETTINGS) {
+              WorkspaceSwitcherStrip(
+                isFinanceMode = isFinanceMode,
+                onSelectShop = {
+                  if (isFinanceMode) navigateTab(Routes.SNAPSHOT)
+                },
+                onSelectFinance = {
+                  if (!isFinanceMode) navigateTab(Routes.FINANCE_SUMMARY)
+                },
+              )
+            }
             HorizontalDivider(color = semantic.cardBorder)
+          }
+        },
+        floatingActionButton = {
+          if (isFinanceMode && currentRoute != Routes.SETTINGS) {
+            FloatingActionButton(
+              onClick = {
+                editingTx = null
+                showQuickAddTx = true
+              },
+              shape = CircleShape,
+              containerColor = scheme.primary,
+              contentColor = scheme.onPrimary,
+              modifier = Modifier.testTag("finance_quick_add_fab"),
+            ) {
+              Icon(Icons.Rounded.Add, contentDescription = "Quick Add Transaction")
+            }
           }
         },
         bottomBar = {
@@ -365,12 +564,13 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 tonalElevation = 0.dp,
                 windowInsets = WindowInsets.navigationBars,
               ) {
-                TopNavItems.forEach { item ->
+                activeNavItems.forEach { item ->
                   val selected = currentRoute == item.route
                   val badgeCount =
                     when (item.route) {
                       Routes.SELL -> sellState.totalUnitsInCart
                       Routes.SNAPSHOT -> alertItems.size
+                      Routes.FINANCE_RECURRING -> financeRecurringRules.count { it.active }
                       else -> 0
                     }
                   NavigationBarItem(
@@ -405,12 +605,13 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
             NavigationRail(
               containerColor = scheme.surfaceContainerLowest,
             ) {
-              TopNavItems.forEach { item ->
+              activeNavItems.forEach { item ->
                 val selected = currentRoute == item.route
                 val badgeCount =
                   when (item.route) {
                     Routes.SELL -> sellState.totalUnitsInCart
                     Routes.SNAPSHOT -> alertItems.size
+                    Routes.FINANCE_RECURRING -> financeRecurringRules.count { it.active }
                     else -> 0
                   }
                 NavigationRailItem(
@@ -465,6 +666,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                   onNavigateToPricing = { navigateTab(Routes.PRICING) },
                   onLoadSampleCatalog = viewModel::loadSampleCatalog,
                   onRestockItem = viewModel::restockItem,
+                  onNavigateToFinance = { navigateTab(Routes.FINANCE_SUMMARY) },
                 )
               }
 
@@ -557,6 +759,93 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 )
               }
 
+              composable(Routes.FINANCE_SUMMARY) {
+                FinanceSummaryScreen(
+                  summary = financeMonthSummary,
+                  budgetAllocation = financeBudgetAllocation,
+                  cashFlowSeries = financeCashFlowSeries,
+                  currency = settings.currency,
+                  isSignedIn = currentUser != null,
+                  isSyncing = financeSyncState.isSyncing,
+                  onPreviousMonth = { financeViewModel.shiftMonth(-1) },
+                  onNextMonth = { financeViewModel.shiftMonth(1) },
+                  onOpenQuickAdd = {
+                    editingTx = null
+                    showQuickAddTx = true
+                  },
+                  onLoadSampleData = financeViewModel::loadSampleFinanceData,
+                  onNavigateToBudget = { navigateTab(Routes.FINANCE_BUDGET) },
+                  onOpenExportDialog = { showFinanceExportDialog = true },
+                  onOpenCloudSync = { showCloudSyncDialog = true },
+                )
+              }
+
+              composable(Routes.FINANCE_BUDGET) {
+                FinanceBudgetScreen(
+                  allocation = financeBudgetAllocation,
+                  currency = settings.currency,
+                  onPreviousMonth = { financeViewModel.shiftMonth(-1) },
+                  onNextMonth = { financeViewModel.shiftMonth(1) },
+                  onSaveBudget = financeViewModel::saveMonthlyBudget,
+                )
+              }
+
+              composable(Routes.FINANCE_LEDGER) {
+                FinanceLedgerScreen(
+                  monthKey = selectedMonthKey,
+                  accounts = financeAccounts,
+                  transactions = financeFilteredTxs,
+                  filters = financeLedgerFilters,
+                  currency = settings.currency,
+                  onPreviousMonth = { financeViewModel.shiftMonth(-1) },
+                  onNextMonth = { financeViewModel.shiftMonth(1) },
+                  onSearchChange = financeViewModel::setSearchQuery,
+                  onSelectTypeFilter = financeViewModel::setTypeFilter,
+                  onSelectBucketFilter = financeViewModel::setBucketFilter,
+                  onSelectAccountFilter = financeViewModel::setAccountFilter,
+                  onToggleMonthScope = financeViewModel::setMonthScopedFilter,
+                  onSaveAccount = { accId, name, type, balance ->
+                    financeViewModel.upsertAccount(accId, name, type, balance)
+                  },
+                  onDeleteAccount = financeViewModel::deleteAccount,
+                  onEditTransaction = { tx ->
+                    editingTx = tx
+                    showQuickAddTx = true
+                  },
+                  onOpenQuickAdd = {
+                    editingTx = null
+                    showQuickAddTx = true
+                  },
+                  onOpenExportDialog = { showFinanceExportDialog = true },
+                )
+              }
+
+              composable(Routes.FINANCE_RECURRING) {
+                FinanceRecurringScreen(
+                  rules = financeRecurringRules,
+                  accounts = financeAccounts,
+                  currency = settings.currency,
+                  onProcessDueNow = financeViewModel::processDueRecurringNow,
+                  onSaveRule = { ruleId, title, amt, type, cat, bucket, accId, toAccId, freq, due, notes ->
+                    financeViewModel.saveRecurringRule(
+                      ruleId = ruleId,
+                      title = title,
+                      amountCents = amt,
+                      txType = type,
+                      category = cat,
+                      bucket = bucket,
+                      accountId = accId,
+                      toAccountId = toAccId,
+                      frequency = freq,
+                      nextDueDateMillis = due,
+                      notes = notes,
+                    )
+                  },
+                  onToggleActive = financeViewModel::toggleRecurringActive,
+                  onDeleteRule = financeViewModel::deleteRecurringRule,
+                )
+              }
+
               composable(Routes.SETTINGS) {
                 val dateTag = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
                 SettingsScreen(
@@ -573,8 +862,123 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                   onImportInventoryCsv = { importInventoryCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")) },
                   onLoadSampleCatalog = viewModel::loadSampleCatalog,
                   onClearAllData = viewModel::clearAllData,
+                  signedInEmail = currentUser?.email ?: currentUser?.displayName,
+                  isCloudSyncing = financeSyncState.isSyncing,
+                  onSyncNow = financeViewModel::syncNow,
+                  onToggleCloudSync = financeViewModel::setCloudSyncEnabled,
+                  onAuthSuccess = {
+                    financeViewModel.setCloudSyncEnabled(true)
+                    viewModel.emitMessage("Signed in to Google Cloud Sync")
+                  },
+                  onAuthError = { msg -> viewModel.emitMessage(msg, isError = true) },
+                  onSignOutComplete = {
+                    financeViewModel.stopCloudObserverBeforeSignOut()
+                    viewModel.emitMessage("Signed out of Cloud Sync")
+                  },
+                  onClearFinanceData = financeViewModel::clearAllFinanceData,
                 )
               }
+            }
+
+            if (showQuickAddTx) {
+              QuickAddTransactionDialog(
+                accounts = financeAccounts,
+                currency = settings.currency,
+                existingTx = editingTx,
+                onDismiss = {
+                  showQuickAddTx = false
+                  editingTx = null
+                },
+                onSave = { amt, date, type, cat, bucket, accId, toAccId, notes, receipt, repeatFreq ->
+                  val existing = editingTx
+                  if (existing == null) {
+                    financeViewModel.logTransaction(
+                      amountCents = amt,
+                      dateMillis = date,
+                      txType = type,
+                      category = cat,
+                      bucket = bucket,
+                      accountId = accId,
+                      toAccountId = toAccId,
+                      notes = notes,
+                      receiptPath = receipt,
+                      alsoCreateRecurringFrequency = repeatFreq,
+                      onSuccessCallback = { showQuickAddTx = false },
+                    )
+                  } else {
+                    financeViewModel.updateTransaction(
+                      txId = existing.id,
+                      amountCents = amt,
+                      dateMillis = date,
+                      txType = type,
+                      category = cat,
+                      bucket = bucket,
+                      accountId = accId,
+                      toAccountId = toAccId,
+                      notes = notes,
+                      receiptPath = receipt,
+                      onSuccessCallback = {
+                        showQuickAddTx = false
+                        editingTx = null
+                      },
+                    )
+                  }
+                },
+                onDelete =
+                  editingTx?.let { existing ->
+                    {
+                      financeViewModel.deleteTransaction(existing.id)
+                      showQuickAddTx = false
+                      editingTx = null
+                    }
+                  },
+              )
+            }
+
+            if (showFinanceExportDialog) {
+              val dateTag = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
+              FinanceExportDialog(
+                monthLabel = financeMonthSummary.monthLabel,
+                filteredCount = financeFilteredTxs.size,
+                onDismiss = { showFinanceExportDialog = false },
+                onExportFilteredTransactions = {
+                  exportFinanceTxCsvLauncher.launch("katundu_finance_tx_$dateTag.csv")
+                },
+                onExportMonthlySummary = {
+                  exportFinanceSummaryCsvLauncher.launch("katundu_finance_summary_$selectedMonthKey.csv")
+                },
+              )
+            }
+
+            if (showCloudSyncDialog) {
+              AlertDialog(
+                onDismissRequest = { showCloudSyncDialog = false },
+                shape = RoundedCornerShape(12.dp),
+                containerColor = scheme.surfaceContainerLowest,
+                title = { Text("Cloud Sync & Backup", style = MaterialTheme.typography.titleLarge) },
+                text = {
+                  CloudSyncCard(
+                    signedInEmail = currentUser?.email ?: currentUser?.displayName,
+                    cloudSyncEnabled = settings.cloudSyncEnabled,
+                    isSyncing = financeSyncState.isSyncing,
+                    lastSyncedAtMillis = settings.lastSyncedAtMillis,
+                    onSyncNow = financeViewModel::syncNow,
+                    onToggleCloudSync = financeViewModel::setCloudSyncEnabled,
+                    onAuthSuccess = {
+                      financeViewModel.setCloudSyncEnabled(true)
+                      viewModel.emitMessage("Signed in to Google Cloud Sync")
+                    },
+                    onAuthError = { msg -> viewModel.emitMessage(msg, isError = true) },
+                    onSignOutComplete = {
+                      financeViewModel.stopCloudObserverBeforeSignOut()
+                      viewModel.emitMessage("Signed out of Cloud Sync")
+                    },
+                  )
+                },
+                confirmButton = {
+                  TextButton(onClick = { showCloudSyncDialog = false }) { Text("Done") }
+                },
+              )
             }
 
             androidx.compose.animation.AnimatedVisibility(
@@ -597,6 +1001,81 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
           }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun WorkspaceSwitcherStrip(
+  isFinanceMode: Boolean,
+  onSelectShop: () -> Unit,
+  onSelectFinance: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  Surface(
+    color = scheme.surfaceContainerLowest,
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      WorkspaceModePill(
+        label = "Shop & Stock",
+        icon = Icons.Rounded.Storefront,
+        selected = !isFinanceMode,
+        onClick = onSelectShop,
+        modifier = Modifier.weight(1f).testTag("workspace_shop_button"),
+      )
+      WorkspaceModePill(
+        label = "Personal Finance",
+        icon = Icons.Rounded.AccountBalanceWallet,
+        selected = isFinanceMode,
+        onClick = onSelectFinance,
+        modifier = Modifier.weight(1f).testTag("workspace_finance_button"),
+      )
+    }
+  }
+}
+
+@Composable
+private fun WorkspaceModePill(
+  label: String,
+  icon: ImageVector,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  Surface(
+    onClick = onClick,
+    modifier = modifier,
+    shape = RoundedCornerShape(8.dp),
+    color = if (selected) scheme.primary else semantic.mutedSurface,
+    border = BorderStroke(1.dp, if (selected) scheme.primary else semantic.cardBorder),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+      horizontalArrangement = Arrangement.Center,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+        modifier = Modifier.size(16.dp),
+      )
+      Spacer(Modifier.width(6.dp))
+      Text(
+        text = label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+        maxLines = 1,
+      )
     }
   }
 }

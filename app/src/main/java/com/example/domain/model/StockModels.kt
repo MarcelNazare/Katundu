@@ -96,6 +96,9 @@ data class AppSettings(
   val useDynamicColor: Boolean = false,
   val themePreference: ThemePreference = ThemePreference.SYSTEM,
   val hasDismissedOnboarding: Boolean = false,
+  val hasSeededFinanceAccounts: Boolean = false,
+  val cloudSyncEnabled: Boolean = false,
+  val lastSyncedAtMillis: Long = 0L,
 )
 
 enum class FeedbackTone {

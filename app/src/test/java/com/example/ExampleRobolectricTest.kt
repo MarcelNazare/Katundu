@@ -2,13 +2,22 @@ package com.example
 
 import android.content.Context
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsStore
+import com.example.data.repository.FinanceRepository
 import com.example.data.repository.StockSaleRepository
+import com.example.domain.model.AccountType
+import com.example.domain.model.BudgetBucket
 import com.example.domain.model.CartLine
+import com.example.domain.model.FinanceTxType
 import com.example.domain.model.MovementReason
 import com.example.domain.model.PaymentMethod
+import com.example.domain.model.RecurrenceFrequency
+import java.util.Calendar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -26,7 +35,9 @@ class ExampleRobolectricTest {
 
   private lateinit var context: Context
   private lateinit var db: AppDatabase
+  private lateinit var settingsStore: SettingsStore
   private lateinit var repository: StockSaleRepository
+  private lateinit var financeRepository: FinanceRepository
 
   @Before
   fun setup() {
@@ -34,7 +45,9 @@ class ExampleRobolectricTest {
     db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
       .allowMainThreadQueries()
       .build()
-    repository = StockSaleRepository(db, SettingsStore(context))
+    settingsStore = SettingsStore(context)
+    repository = StockSaleRepository(db, settingsStore)
+    financeRepository = FinanceRepository(db, settingsStore, cloudRepository = null)
   }
 
   @After
@@ -149,7 +162,6 @@ class ExampleRobolectricTest {
     val json = repository.exportJsonBackup()
     val csv = repository.exportInventoryCsv()
 
-    // Wipe via restoring empty-ish or re-importing JSON
     val (itemsCount, _, _) = repository.importJsonBackup(json)
     assertEquals(1, itemsCount)
 
@@ -172,11 +184,9 @@ class ExampleRobolectricTest {
     assertEquals(2, seededSales.size)
     assertTrue(seededMovements.isNotEmpty())
 
-    // Calling loadSampleCatalog again when inventory is non-empty should fail gracefully
     val secondLoad = runCatching { repository.loadSampleCatalog() }
     assertTrue(secondLoad.isFailure)
 
-    // Clear all local data wipes items, sales, and movements
     repository.clearAllData()
     assertEquals(0, repository.allItems.first().size)
     assertEquals(0, repository.allSales.first().size)
@@ -188,5 +198,203 @@ class ExampleRobolectricTest {
     assertEquals(false, repository.settingsFlow.first().hasDismissedOnboarding)
     repository.updateOnboardingDismissed(true)
     assertEquals(true, repository.settingsFlow.first().hasDismissedOnboarding)
+  }
+
+  @Test
+  fun `finance ledger income, expense, transfer, edit, and delete update account balances atomically`() = runTest {
+    val checkingId =
+      financeRepository.upsertAccount(
+        name = "Bank Checking",
+        accountType = AccountType.BANK,
+        balanceCents = 100_000L,
+      )
+    val savingsId =
+      financeRepository.upsertAccount(
+        name = "Savings Vault",
+        accountType = AccountType.SAVINGS_VAULT,
+        balanceCents = 50_000L,
+      )
+
+    val now = System.currentTimeMillis()
+    val incomeTxId =
+      financeRepository.logTransaction(
+        amountCents = 40_000L,
+        dateMillis = now,
+        txType = FinanceTxType.INCOME,
+        category = "Salary",
+        bucket = BudgetBucket.INCOME,
+        accountId = checkingId,
+      )
+    assertEquals(140_000L, db.financeAccountDao().getAccountById(checkingId)!!.balanceCents)
+
+    val expenseTxId =
+      financeRepository.logTransaction(
+        amountCents = 15_000L,
+        dateMillis = now,
+        txType = FinanceTxType.EXPENSE,
+        category = "Groceries",
+        bucket = BudgetBucket.NEEDS,
+        accountId = checkingId,
+      )
+    assertEquals(125_000L, db.financeAccountDao().getAccountById(checkingId)!!.balanceCents)
+
+    val transferTxId =
+      financeRepository.logTransaction(
+        amountCents = 25_000L,
+        dateMillis = now,
+        txType = FinanceTxType.TRANSFER,
+        category = "Savings Deposit",
+        bucket = BudgetBucket.SAVINGS,
+        accountId = checkingId,
+        toAccountId = savingsId,
+      )
+    assertEquals(100_000L, db.financeAccountDao().getAccountById(checkingId)!!.balanceCents)
+    assertEquals(75_000L, db.financeAccountDao().getAccountById(savingsId)!!.balanceCents)
+
+    // Edit expense from 15,000 -> 20,000 reduces checking by 5,000
+    financeRepository.updateTransaction(
+      txId = expenseTxId,
+      amountCents = 20_000L,
+      dateMillis = now,
+      txType = FinanceTxType.EXPENSE,
+      category = "Groceries",
+      bucket = BudgetBucket.NEEDS,
+      accountId = checkingId,
+    )
+    assertEquals(95_000L, db.financeAccountDao().getAccountById(checkingId)!!.balanceCents)
+
+    // Delete transfer reverses both accounts cleanly
+    financeRepository.deleteTransaction(transferTxId)
+    assertEquals(120_000L, db.financeAccountDao().getAccountById(checkingId)!!.balanceCents)
+    assertEquals(50_000L, db.financeAccountDao().getAccountById(savingsId)!!.balanceCents)
+
+    // Delete income reverses balance
+    financeRepository.deleteTransaction(incomeTxId)
+    assertEquals(80_000L, db.financeAccountDao().getAccountById(checkingId)!!.balanceCents)
+  }
+
+  @Test
+  fun `recurring rules auto-post due occurrences without duplicating across repeated runs`() = runTest {
+    val bankId =
+      financeRepository.upsertAccount(
+        name = "Bank",
+        accountType = AccountType.BANK,
+        balanceCents = 200_000L,
+      )
+    val cal =
+      Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, -8)
+      }
+    val eightDaysAgo = cal.timeInMillis
+    val now = System.currentTimeMillis()
+
+    financeRepository.saveRecurringRule(
+      title = "Weekly Transit Pass",
+      amountCents = 10_000L,
+      txType = FinanceTxType.EXPENSE,
+      category = "Transport & Fuel",
+      bucket = BudgetBucket.NEEDS,
+      accountId = bankId,
+      frequency = RecurrenceFrequency.WEEKLY,
+      nextDueDateMillis = eightDaysAgo,
+      active = true,
+    )
+
+    // 8 days ago + 1 day ago (two weekly occurrences due up to today)
+    val txsAfterFirstRun = financeRepository.allTransactions.first()
+    assertEquals(2, txsAfterFirstRun.size)
+    assertEquals(180_000L, db.financeAccountDao().getAccountById(bankId)!!.balanceCents)
+
+    // Re-running processDueRecurring on the same day must post 0 new entries
+    val secondPosted = financeRepository.processDueRecurring(now)
+    assertEquals(0, secondPosted)
+    assertEquals(2, financeRepository.allTransactions.first().size)
+  }
+
+  @Test
+  fun `migration 1 to 2 adds finance tables while preserving existing v1 rows`() {
+    val dbName = "migration_test.db"
+    context.deleteDatabase(dbName)
+    val v1Helper =
+      FrameworkSQLiteOpenHelperFactory().create(
+        SupportSQLiteOpenHelper.Configuration.builder(context)
+          .name(dbName)
+          .callback(
+            object : SupportSQLiteOpenHelper.Callback(1) {
+              override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `inventory_items` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                    "`sku` TEXT NOT NULL, `category` TEXT NOT NULL, `quantity` INTEGER NOT NULL, " +
+                    "`reorderLevel` INTEGER NOT NULL, `costCents` INTEGER NOT NULL, " +
+                    "`sellPriceCents` INTEGER NOT NULL, `notes` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `sales` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `saleNumber` TEXT NOT NULL, " +
+                    "`paymentMethod` TEXT NOT NULL, `subtotalCents` INTEGER NOT NULL, " +
+                    "`discountCents` INTEGER NOT NULL, `totalCents` INTEGER NOT NULL, " +
+                    "`totalCostCents` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+                    "`isVoided` INTEGER NOT NULL, `voidedAt` INTEGER, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `sale_line_items` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `saleId` INTEGER NOT NULL, " +
+                    "`itemId` INTEGER NOT NULL, `itemNameSnapshot` TEXT NOT NULL, " +
+                    "`itemSkuSnapshot` TEXT NOT NULL, `quantity` INTEGER NOT NULL, " +
+                    "`unitSellPriceCents` INTEGER NOT NULL, `unitCostCentsAtSale` INTEGER NOT NULL, " +
+                    "`lineTotalCents` INTEGER NOT NULL, `lineCostCents` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`saleId`) REFERENCES `sales`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_saleId` ON `sale_line_items` (`saleId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_itemId` ON `sale_line_items` (`itemId`)")
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `stock_movements` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemId` INTEGER NOT NULL, " +
+                    "`itemNameSnapshot` TEXT NOT NULL, `deltaQuantity` INTEGER NOT NULL, " +
+                    "`quantityBefore` INTEGER NOT NULL, `quantityAfter` INTEGER NOT NULL, " +
+                    "`reason` TEXT NOT NULL, `unitCostCents` INTEGER, `referenceId` INTEGER, " +
+                    "`note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_itemId` ON `stock_movements` (`itemId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_createdAt` ON `stock_movements` (`createdAt`)")
+                db.execSQL(
+                  "INSERT INTO `inventory_items` (name, sku, category, quantity, reorderLevel, costCents, sellPriceCents, notes, createdAt, updatedAt) " +
+                    "VALUES ('Soap', 'SOP-1', 'Home', 10, 2, 500, 900, '', 1000, 1000)"
+                )
+              }
+
+              override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            }
+          )
+          .build()
+      )
+    v1Helper.writableDatabase.close()
+    v1Helper.close()
+
+    val migratedDb =
+      Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+        .addMigrations(AppDatabase.MIGRATION_1_2)
+        .allowMainThreadQueries()
+        .build()
+
+    val items = migratedDb.inventoryDao().let {
+      val cursor = migratedDb.openHelper.readableDatabase.query("SELECT name FROM inventory_items")
+      val names = mutableListOf<String>()
+      while (cursor.moveToNext()) names.add(cursor.getString(0))
+      cursor.close()
+      names
+    }
+    assertEquals(listOf("Soap"), items)
+
+    // Verify new v2 finance tables exist and are queryable
+    val financeCursor = migratedDb.openHelper.readableDatabase.query("SELECT count(*) FROM finance_accounts")
+    assertTrue(financeCursor.moveToFirst())
+    assertEquals(0, financeCursor.getInt(0))
+    financeCursor.close()
+
+    migratedDb.close()
+    context.deleteDatabase(dbName)
   }
 }

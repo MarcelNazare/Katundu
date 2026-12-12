@@ -47,6 +47,7 @@ import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.ThemePreference
+import com.example.ui.components.CloudSyncCard
 import com.example.ui.components.ShadcnCard
 import com.example.ui.components.ShadcnFilterPill
 import com.example.ui.components.ShadcnOutlineButton
@@ -70,12 +71,21 @@ fun SettingsScreen(
   onImportInventoryCsv: () -> Unit,
   onLoadSampleCatalog: () -> Unit,
   onClearAllData: () -> Unit,
+  signedInEmail: String? = null,
+  isCloudSyncing: Boolean = false,
+  onSyncNow: () -> Unit = {},
+  onToggleCloudSync: (Boolean) -> Unit = {},
+  onAuthSuccess: () -> Unit = {},
+  onAuthError: (String) -> Unit = {},
+  onSignOutComplete: suspend () -> Unit = {},
+  onClearFinanceData: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var taxRateText by remember(settings.taxRateBps) {
     mutableStateOf((settings.taxRateBps / 100.0).let { if (settings.taxRateBps % 100 == 0) "${settings.taxRateBps / 100}" else "$it" })
   }
   var showClearConfirm by remember { mutableStateOf(false) }
+  var showClearFinanceConfirm by remember { mutableStateOf(false) }
 
   val scheme = MaterialTheme.colorScheme
   val semantic = LocalSemanticColors.current
@@ -281,6 +291,20 @@ fun SettingsScreen(
       }
 
       item {
+        CloudSyncCard(
+          signedInEmail = signedInEmail,
+          cloudSyncEnabled = settings.cloudSyncEnabled,
+          isSyncing = isCloudSyncing,
+          lastSyncedAtMillis = settings.lastSyncedAtMillis,
+          onSyncNow = onSyncNow,
+          onToggleCloudSync = onToggleCloudSync,
+          onAuthSuccess = onAuthSuccess,
+          onAuthError = onAuthError,
+          onSignOutComplete = onSignOutComplete,
+        )
+      }
+
+      item {
         ShadcnCard {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Data Management", style = MaterialTheme.typography.titleMedium)
@@ -298,13 +322,22 @@ fun SettingsScreen(
               Text("Load Sample Catalog & Sales")
             }
             ShadcnOutlineButton(
+              onClick = { showClearFinanceConfirm = true },
+              isDestructive = true,
+              modifier = Modifier.fillMaxWidth().testTag("settings_clear_finance_button"),
+            ) {
+              Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Reset Personal Finance Ledger")
+            }
+            ShadcnOutlineButton(
               onClick = { showClearConfirm = true },
               isDestructive = true,
               modifier = Modifier.fillMaxWidth().testTag("settings_clear_all_button"),
             ) {
               Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
               Spacer(Modifier.width(6.dp))
-              Text("Reset All Local Data")
+              Text("Reset Shop Stock & Sales Data")
             }
           }
         }
@@ -312,6 +345,35 @@ fun SettingsScreen(
 
       item { Spacer(Modifier.height(16.dp)) }
     }
+  }
+
+  if (showClearFinanceConfirm) {
+    AlertDialog(
+      onDismissRequest = { showClearFinanceConfirm = false },
+      shape = RoundedCornerShape(10.dp),
+      containerColor = scheme.surfaceContainerLowest,
+      title = { Text("Reset personal finance ledger?", style = MaterialTheme.typography.titleLarge) },
+      text = {
+        Text(
+          "This removes all personal finance transactions, 50/30/20 budgets, recurring schedules, and custom accounts on this device."
+        )
+      },
+      confirmButton = {
+        TextButton(
+          colors = ButtonDefaults.textButtonColors(contentColor = scheme.error),
+          modifier = Modifier.testTag("confirm_clear_finance_button"),
+          onClick = {
+            onClearFinanceData()
+            showClearFinanceConfirm = false
+          },
+        ) {
+          Text("Reset Finance")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showClearFinanceConfirm = false }) { Text("Cancel") }
+      },
+    )
   }
 
   if (showClearConfirm) {
