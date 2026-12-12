@@ -26,13 +26,31 @@ android {
   // and updating Android apps in AI Studio.
   signingConfigs {
     create("release") {
-      val defaultKey = file("${rootDir}/my-upload-key.jks")
-      val fallbackKey = file("${rootDir}/debug.keystore")
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: if (defaultKey.exists()) defaultKey.absolutePath else fallbackKey.absolutePath
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD") ?: "android"
-      keyAlias = System.getenv("KEY_ALIAS") ?: "androiddebugkey"
-      keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
+      val customPath = System.getenv("KEYSTORE_PATH")
+        ?: System.getenv("KEYSTORE_FILE")
+        ?: (findProperty("RELEASE_KEYSTORE_PATH") as? String)
+      val uploadKey = customPath?.let { file(it) } ?: file("${rootDir}/my-upload-key.jks")
+      val debugKey = file("${rootDir}/debug.keystore")
+
+      if (uploadKey.exists()) {
+        storeFile = uploadKey
+        storePassword = System.getenv("STORE_PASSWORD")
+          ?: (findProperty("RELEASE_STORE_PASSWORD") as? String)
+          ?: "android"
+        keyAlias = System.getenv("KEY_ALIAS")
+          ?: (findProperty("RELEASE_KEY_ALIAS") as? String)
+          ?: "upload"
+        keyPassword = System.getenv("KEY_PASSWORD")
+          ?: (findProperty("RELEASE_KEY_PASSWORD") as? String)
+          ?: System.getenv("STORE_PASSWORD")
+          ?: "android"
+      } else {
+        // Fall back to debug keystore so release builds in CI without signing secrets still package cleanly
+        storeFile = debugKey
+        storePassword = "android"
+        keyAlias = "androiddebugkey"
+        keyPassword = "android"
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -47,11 +65,9 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = if (file("${rootDir}/my-upload-key.jks").exists()) {
-        signingConfigs.getByName("release")
-      } else {
-        signingConfigs.getByName("debugConfig")
-      }
+      // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
+      // AI Studio.
+      signingConfig = signingConfigs.getByName("release")
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
