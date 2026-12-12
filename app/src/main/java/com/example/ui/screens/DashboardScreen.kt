@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,15 +18,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddShoppingCart
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PointOfSale
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -34,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,17 +53,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.local.InventoryItemEntity
 import com.example.domain.model.AppSettings
+import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.ProfitSnapshot
 import com.example.domain.model.SnapshotPeriod
 import com.example.domain.model.StockStatus
 import com.example.domain.model.TrendGranularity
-import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.AddEditItemDialog
 import com.example.ui.components.RestockDialog
 import com.example.ui.components.SalesProfitTrendChart
 import com.example.ui.components.ShadcnBadge
 import com.example.ui.components.ShadcnBadgeVariant
 import com.example.ui.components.ShadcnCard
+import com.example.ui.components.ShadcnFilterPill
 import com.example.ui.components.ShadcnOutlineButton
 import com.example.ui.components.ShadcnPrimaryButton
 import com.example.ui.components.ShadcnTabs
@@ -73,11 +80,25 @@ import com.example.ui.theme.LocalSemanticColors
 fun DashboardScreen(
   snapshot: ProfitSnapshot,
   alertItems: List<InventoryItemEntity>,
+  existingCategories: List<String>,
   period: SnapshotPeriod,
   granularity: TrendGranularity,
   settings: AppSettings,
   onSelectPeriod: (SnapshotPeriod) -> Unit,
   onSelectGranularity: (TrendGranularity) -> Unit,
+  onSelectCurrency: (CurrencyOption) -> Unit,
+  onAddItem: (
+    name: String,
+    sku: String,
+    category: String,
+    initialQuantity: Int,
+    reorderLevel: Int,
+    costCents: Long,
+    sellPriceCents: Long,
+    notes: String,
+    quiet: Boolean,
+  ) -> Unit,
+  onDismissOnboarding: () -> Unit,
   onNavigateToInventoryWithStatus: (StockStatus?) -> Unit,
   onNavigateToSell: () -> Unit,
   onNavigateToPricing: () -> Unit,
@@ -86,9 +107,12 @@ fun DashboardScreen(
   modifier: Modifier = Modifier,
 ) {
   var restockTarget by remember { mutableStateOf<InventoryItemEntity?>(null) }
+  var showQuickAddDialog by remember { mutableStateOf(false) }
   val currency = settings.currency
   val scheme = MaterialTheme.colorScheme
   val semantic = LocalSemanticColors.current
+  val showOnboardingCard =
+    snapshot.totalSkuCount == 0 || (!settings.hasDismissedOnboarding && snapshot.salesCount == 0)
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -107,7 +131,9 @@ fun DashboardScreen(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
               Text("Overview", style = MaterialTheme.typography.headlineMedium)
               Text(
-                text = "Local inventory valuation & realized margin",
+                text =
+                  if (snapshot.totalSkuCount == 0) "Set up your offline shop ledger"
+                  else "Local inventory valuation & realized margin",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
               )
@@ -123,12 +149,30 @@ fun DashboardScreen(
             }
           }
 
-          ShadcnTabs(
-            options = SnapshotPeriod.entries,
-            selected = period,
-            onSelect = onSelectPeriod,
-            labelOf = { it.label },
-            tagPrefix = "period",
+          if (snapshot.totalSkuCount > 0 || snapshot.salesCount > 0) {
+            ShadcnTabs(
+              options = SnapshotPeriod.entries,
+              selected = period,
+              onSelect = onSelectPeriod,
+              labelOf = { it.label },
+              tagPrefix = "period",
+            )
+          }
+        }
+      }
+
+      if (showOnboardingCard) {
+        item {
+          OnboardingGuideCard(
+            snapshot = snapshot,
+            currency = currency,
+            canDismiss = snapshot.totalSkuCount > 0,
+            onSelectCurrency = onSelectCurrency,
+            onAddFirstItem = { showQuickAddDialog = true },
+            onLoadSampleCatalog = onLoadSampleCatalog,
+            onNavigateToSell = onNavigateToSell,
+            onNavigateToPricing = onNavigateToPricing,
+            onDismiss = onDismissOnboarding,
           )
         }
       }
@@ -319,33 +363,35 @@ fun DashboardScreen(
         }
       }
 
-      // Sales & Profit Trend Chart Card
-      item {
-        ShadcnCard(containerColor = scheme.surfaceContainerLowest) {
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(18.dp))
-                Text("Sales & Profit Trend", style = MaterialTheme.typography.titleMedium)
+      // Sales & Profit Trend Chart Card (only when store has items or sales)
+      if (snapshot.totalSkuCount > 0 || snapshot.salesCount > 0) {
+        item {
+          ShadcnCard(containerColor = scheme.surfaceContainerLowest) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                  Icon(Icons.Rounded.TrendingUp, contentDescription = null, tint = scheme.onSurface, modifier = Modifier.size(18.dp))
+                  Text("Sales & Profit Trend", style = MaterialTheme.typography.titleMedium)
+                }
+                Box(modifier = Modifier.width(156.dp)) {
+                  ShadcnTabs(
+                    options = TrendGranularity.entries,
+                    selected = granularity,
+                    onSelect = onSelectGranularity,
+                    labelOf = { it.label },
+                    tagPrefix = "trend",
+                  )
+                }
               }
-              Box(modifier = Modifier.width(156.dp)) {
-                ShadcnTabs(
-                  options = TrendGranularity.entries,
-                  selected = granularity,
-                  onSelect = onSelectGranularity,
-                  labelOf = { it.label },
-                  tagPrefix = "trend",
-                )
-              }
+              SalesProfitTrendChart(
+                buckets = snapshot.trendBuckets,
+                currency = currency,
+              )
             }
-            SalesProfitTrendChart(
-              buckets = snapshot.trendBuckets,
-              currency = currency,
-            )
           }
         }
       }
@@ -457,29 +503,8 @@ fun DashboardScreen(
         }
       }
 
-      // Empty inventory callout or Low-stock alerts
-      if (snapshot.totalSkuCount == 0) {
-        item {
-          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            EmptyStateCard(
-              icon = Icons.Rounded.AddShoppingCart,
-              title = "Your stock ledger is empty",
-              subtitle = "Add your first item in Stock to track quantities, restocks, sales, and margins locally—or load a sample catalog to explore Katundu right away.",
-              actionLabel = "Go to Stock",
-              onAction = { onNavigateToInventoryWithStatus(null) },
-              actionTestTag = "empty_dashboard_stock_button",
-            )
-            ShadcnOutlineButton(
-              onClick = onLoadSampleCatalog,
-              modifier = Modifier.fillMaxWidth().testTag("load_sample_catalog_button"),
-            ) {
-              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(Modifier.width(6.dp))
-              Text("Load Sample Catalog & Sales")
-            }
-          }
-        }
-      } else {
+      // Low-stock alerts (when inventory exists; empty inventory uses top Quick Start card)
+      if (snapshot.totalSkuCount > 0) {
         item {
           Row(
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -568,6 +593,196 @@ fun DashboardScreen(
         restockTarget = null
       },
     )
+  }
+
+  if (showQuickAddDialog) {
+    AddEditItemDialog(
+      existingItem = null,
+      currency = currency,
+      existingCategories = existingCategories,
+      onDismiss = { showQuickAddDialog = false },
+      onSave = { name, sku, cat, qty, reorder, cost, sell, notes ->
+        onAddItem(name, sku, cat, qty, reorder, cost, sell, notes, false)
+        showQuickAddDialog = false
+      },
+      onSaveAndContinue = { name, sku, cat, qty, reorder, cost, sell, notes ->
+        onAddItem(name, sku, cat, qty, reorder, cost, sell, notes, true)
+      },
+    )
+  }
+}
+
+@Composable
+private fun OnboardingGuideCard(
+  snapshot: ProfitSnapshot,
+  currency: CurrencyOption,
+  canDismiss: Boolean,
+  onSelectCurrency: (CurrencyOption) -> Unit,
+  onAddFirstItem: () -> Unit,
+  onLoadSampleCatalog: () -> Unit,
+  onNavigateToSell: () -> Unit,
+  onNavigateToPricing: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  val hasItems = snapshot.totalSkuCount > 0
+  val hasSales = snapshot.salesCount > 0
+  val completedSteps = 1 + (if (hasItems) 1 else 0) + (if (hasSales) 1 else 0)
+
+  ShadcnCard(
+    containerColor = scheme.surfaceContainerLowest,
+    modifier = Modifier.testTag("onboarding_guide_card"),
+  ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = if (hasItems) "Almost ready" else "Welcome to Katundu",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+          )
+          Text(
+            text = "Get started in 3 quick steps — 100% offline.",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          ShadcnBadge(
+            text = "$completedSteps/3",
+            variant = if (completedSteps >= 2) ShadcnBadgeVariant.SUCCESS else ShadcnBadgeVariant.SECONDARY,
+          )
+          if (canDismiss) {
+            TextButton(
+              onClick = onDismiss,
+              modifier = Modifier.testTag("dismiss_onboarding_button"),
+            ) {
+              Text("Hide")
+            }
+          }
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "1. Choose your shop currency",
+          style = MaterialTheme.typography.labelLarge,
+          color = scheme.onSurface,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          CurrencyOption.entries.forEach { option ->
+            ShadcnFilterPill(
+              selected = option == currency,
+              onClick = { onSelectCurrency(option) },
+              label = "${option.symbol} ${option.code}",
+              modifier = Modifier.testTag("onboarding_currency_${option.code.lowercase()}"),
+            )
+          }
+        }
+      }
+
+      HorizontalDivider(color = semantic.cardBorder)
+
+      OnboardingStepRow(
+        done = hasItems,
+        title = if (hasItems) "Stock added (${snapshot.totalSkuCount} items)" else "2. Add your first stock item",
+        subtitle = if (hasItems) "Manage quantities or add more anytime in Stock" else "Name, cost, selling price & opening qty",
+        actionLabel = if (hasItems) "Add More" else "Add Item",
+        onClick = onAddFirstItem,
+        modifier = Modifier.testTag("onboarding_step_add_item"),
+      )
+
+      OnboardingStepRow(
+        done = hasSales,
+        title = if (hasSales) "First sale recorded" else "3. Record a sale or model a price",
+        subtitle = if (hasItems) "Ring up a sale in Sell or check margins in Pricing" else "Available once you have at least 1 item",
+        actionLabel = if (hasItems) "Sell" else "Pricing",
+        onClick = if (hasItems) onNavigateToSell else onNavigateToPricing,
+        modifier = Modifier.testTag("onboarding_step_sell_or_price"),
+      )
+
+      if (!hasItems) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          ShadcnPrimaryButton(
+            onClick = onAddFirstItem,
+            modifier = Modifier.weight(1f).testTag("onboarding_add_first_item_button"),
+          ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Add First Item")
+          }
+          ShadcnOutlineButton(
+            onClick = onLoadSampleCatalog,
+            modifier = Modifier.weight(1f).testTag("load_sample_catalog_button"),
+          ) {
+            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Sample Store")
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun OnboardingStepRow(
+  done: Boolean,
+  title: String,
+  subtitle: String,
+  actionLabel: String,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  Surface(
+    onClick = onClick,
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(8.dp),
+    color = if (done) semantic.inStockContainer.copy(alpha = 0.55f) else semantic.mutedSurface,
+    border = BorderStroke(1.dp, if (done) semantic.inStockBorder else semantic.cardBorder),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Icon(
+        imageVector = if (done) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+        contentDescription = null,
+        tint = if (done) semantic.inStock else scheme.onSurfaceVariant,
+        modifier = Modifier.size(20.dp),
+      )
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.Medium,
+          color = scheme.onSurface,
+        )
+        Text(
+          text = subtitle,
+          style = MaterialTheme.typography.bodySmall,
+          color = scheme.onSurfaceVariant,
+        )
+      }
+      ShadcnBadge(
+        text = actionLabel,
+        variant = if (done) ShadcnBadgeVariant.SUCCESS else ShadcnBadgeVariant.OUTLINE,
+      )
+    }
   }
 }
 

@@ -182,4 +182,11 @@ class ExampleRobolectricTest {
     assertEquals(0, repository.allSales.first().size)
     assertEquals(0, repository.allMovements.first().size)
   }
+
+  @Test
+  fun `onboarding dismissed state persists in settingsFlow`() = runTest {
+    assertEquals(false, repository.settingsFlow.first().hasDismissedOnboarding)
+    repository.updateOnboardingDismissed(true)
+    assertEquals(true, repository.settingsFlow.first().hasDismissedOnboarding)
+  }
 }

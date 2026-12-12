@@ -181,6 +181,10 @@ class StockSaleRepository(
     settingsStore.updateThemePreference(preference)
   }
 
+  suspend fun updateOnboardingDismissed(dismissed: Boolean) {
+    settingsStore.updateOnboardingDismissed(dismissed)
+  }
+
   suspend fun clearAllData() {
     txDao.clearAllData(inventoryDao = inventoryDao, saleDao = saleDao, movementDao = movementDao)
   }

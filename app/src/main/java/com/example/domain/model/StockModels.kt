@@ -95,6 +95,20 @@ data class AppSettings(
   val taxInclusive: Boolean = true,
   val useDynamicColor: Boolean = false,
   val themePreference: ThemePreference = ThemePreference.SYSTEM,
+  val hasDismissedOnboarding: Boolean = false,
+)
+
+enum class FeedbackTone {
+  SUCCESS,
+  INFO,
+  ERROR,
+}
+
+data class UiFeedback(
+  val id: Long,
+  val message: String,
+  val tone: FeedbackTone = FeedbackTone.INFO,
+  val actionLabel: String? = null,
 )
 
 data class CartLine(

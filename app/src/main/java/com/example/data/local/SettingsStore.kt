@@ -22,6 +22,7 @@ class SettingsStore(private val context: Context) {
     val TAX_INCLUSIVE = booleanPreferencesKey("tax_inclusive")
     val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
     val THEME_PREFERENCE = stringPreferencesKey("theme_preference")
+    val HAS_DISMISSED_ONBOARDING = booleanPreferencesKey("has_dismissed_onboarding")
   }
 
   val settingsFlow: Flow<AppSettings> =
@@ -33,6 +34,7 @@ class SettingsStore(private val context: Context) {
         taxInclusive = prefs[Keys.TAX_INCLUSIVE] ?: true,
         useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
         themePreference = ThemePreference.fromName(prefs[Keys.THEME_PREFERENCE] ?: ThemePreference.SYSTEM.name),
+        hasDismissedOnboarding = prefs[Keys.HAS_DISMISSED_ONBOARDING] ?: false,
       )
     }
 
@@ -56,6 +58,10 @@ class SettingsStore(private val context: Context) {
     context.dataStore.edit { it[Keys.THEME_PREFERENCE] = preference.name }
   }
 
+  suspend fun updateOnboardingDismissed(dismissed: Boolean) {
+    context.dataStore.edit { it[Keys.HAS_DISMISSED_ONBOARDING] = dismissed }
+  }
+
   suspend fun applySettings(settings: AppSettings) {
     context.dataStore.edit {
       it[Keys.CURRENCY_CODE] = settings.currency.code
@@ -64,6 +70,7 @@ class SettingsStore(private val context: Context) {
       it[Keys.TAX_INCLUSIVE] = settings.taxInclusive
       it[Keys.USE_DYNAMIC_COLOR] = settings.useDynamicColor
       it[Keys.THEME_PREFERENCE] = settings.themePreference.name
+      it[Keys.HAS_DISMISSED_ONBOARDING] = settings.hasDismissedOnboarding
     }
   }
 }

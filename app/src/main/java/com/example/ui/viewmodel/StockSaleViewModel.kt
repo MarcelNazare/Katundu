@@ -12,6 +12,7 @@ import com.example.data.repository.StockSaleRepository
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CartLine
 import com.example.domain.model.CurrencyOption
+import com.example.domain.model.FeedbackTone
 import com.example.domain.model.InventorySortOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.MovementReason
@@ -29,14 +30,15 @@ import com.example.domain.model.ThemePreference
 import com.example.domain.model.TopItemStat
 import com.example.domain.model.TrendBucket
 import com.example.domain.model.TrendGranularity
+import com.example.domain.model.UiFeedback
 import java.util.Calendar
+import kotlin.math.abs
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -119,8 +121,50 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     repository = StockSaleRepository(db, settingsStore)
   }
 
-  private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
-  val messages: SharedFlow<String> = _messages.asSharedFlow()
+  private val _activeFeedback = MutableStateFlow<UiFeedback?>(null)
+  val activeFeedback: StateFlow<UiFeedback?> = _activeFeedback.asStateFlow()
+  private var feedbackDismissJob: Job? = null
+  private var feedbackSequence = 0L
+  private var pendingFeedbackAction: (() -> Unit)? = null
+
+  private fun showFeedback(
+    message: String,
+    tone: FeedbackTone = FeedbackTone.INFO,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    durationMs: Long = if (tone == FeedbackTone.ERROR) 3400L else 2000L,
+  ) {
+    feedbackDismissJob?.cancel()
+    val id = ++feedbackSequence
+    pendingFeedbackAction = onAction
+    _activeFeedback.value =
+      UiFeedback(
+        id = id,
+        message = message,
+        tone = tone,
+        actionLabel = actionLabel,
+      )
+    feedbackDismissJob =
+      viewModelScope.launch {
+        delay(durationMs)
+        if (_activeFeedback.value?.id == id) {
+          _activeFeedback.value = null
+          pendingFeedbackAction = null
+        }
+      }
+  }
+
+  fun dismissFeedback() {
+    feedbackDismissJob?.cancel()
+    _activeFeedback.value = null
+    pendingFeedbackAction = null
+  }
+
+  fun triggerFeedbackAction() {
+    val action = pendingFeedbackAction
+    dismissFeedback()
+    action?.invoke()
+  }
 
   val settings: StateFlow<AppSettings> =
     repository.settingsFlow.stateIn(
@@ -405,6 +449,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     costCents: Long,
     sellPriceCents: Long,
     notes: String,
+    quiet: Boolean = false,
   ) {
     viewModelScope.launch {
       runCatching {
@@ -419,9 +464,12 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           notes = notes,
         )
       }.onSuccess {
-        _messages.tryEmit("Added \"$name\" to inventory")
+        if (!quiet) {
+          val unitLabel = if (initialQuantity == 1) "1 unit" else "$initialQuantity units"
+          showFeedback("Added \"$name\" ($unitLabel)", FeedbackTone.SUCCESS)
+        }
       }.onFailure { err ->
-        _messages.tryEmit(err.message ?: "Could not add item")
+        showFeedback(err.message ?: "Could not add item", FeedbackTone.ERROR)
       }
     }
   }
@@ -449,9 +497,9 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           notes = notes,
         )
       }.onSuccess {
-        _messages.tryEmit("Updated \"$name\"")
+        showFeedback("Updated \"$name\"", FeedbackTone.SUCCESS)
       }.onFailure { err ->
-        _messages.tryEmit(err.message ?: "Could not update item")
+        showFeedback(err.message ?: "Could not update item", FeedbackTone.ERROR)
       }
     }
   }
@@ -459,8 +507,8 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
   fun deleteItem(item: InventoryItemEntity) {
     viewModelScope.launch {
       runCatching { repository.deleteItem(item.id) }
-        .onSuccess { _messages.tryEmit("Removed \"${item.name}\"") }
-        .onFailure { _messages.tryEmit(it.message ?: "Could not remove item") }
+        .onSuccess { showFeedback("Removed \"${item.name}\"", FeedbackTone.INFO) }
+        .onFailure { showFeedback(it.message ?: "Could not remove item", FeedbackTone.ERROR) }
     }
   }
 
@@ -474,10 +522,14 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
       runCatching {
         repository.adjustStock(itemId = itemId, delta = delta, reason = reason, note = note)
       }.onSuccess {
-        val sign = if (delta > 0) "+$delta" else "$delta"
-        _messages.tryEmit("Stock $sign (${reason.label})")
+        // Inline +/-1 taps are confirmed directly on the item card without toast popups.
+        // Only surface a brief floating confirmation for explicit multi-unit adjustments.
+        if (abs(delta) > 1) {
+          val sign = if (delta > 0) "+$delta" else "$delta"
+          showFeedback("Stock $sign (${reason.label})", FeedbackTone.SUCCESS)
+        }
       }.onFailure { err ->
-        _messages.tryEmit(err.message ?: "Stock adjustment failed")
+        showFeedback(err.message ?: "Stock adjustment failed", FeedbackTone.ERROR)
       }
     }
   }
@@ -499,9 +551,9 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           note = note,
         )
       }.onSuccess {
-        _messages.tryEmit("Restocked +$addedQuantity units")
+        showFeedback("Restocked +$addedQuantity units", FeedbackTone.SUCCESS)
       }.onFailure { err ->
-        _messages.tryEmit(err.message ?: "Restock failed")
+        showFeedback(err.message ?: "Restock failed", FeedbackTone.ERROR)
       }
     }
   }
@@ -525,7 +577,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun addItemToCart(item: InventoryItemEntity) {
     if (item.quantity <= 0) {
-      _messages.tryEmit("${item.name} is out of stock")
+      showFeedback("${item.name} is out of stock", FeedbackTone.ERROR)
       return
     }
     var blocked = false
@@ -560,7 +612,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
       }
     }
     if (blocked) {
-      _messages.tryEmit("Only ${item.quantity} units available for ${item.name}")
+      showFeedback("Only ${item.quantity} units available for ${item.name}", FeedbackTone.ERROR)
     }
   }
 
@@ -583,7 +635,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           }
       )
     }
-    blockedMsg?.let { _messages.tryEmit(it) }
+    blockedMsg?.let { showFeedback(it, FeedbackTone.ERROR) }
   }
 
   fun decrementCartLine(itemId: Long) {
@@ -618,7 +670,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
         }
       state.copy(cartLines = updated)
     }
-    message?.let { _messages.tryEmit(it) }
+    message?.let { showFeedback(it, FeedbackTone.ERROR) }
   }
 
   fun setSellCashTenderedInput(input: String) {
@@ -637,12 +689,12 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
 
     val rawDiscount = MoneyFormat.parseCentsOrNull(current.discountInput)
     if (current.discountInput.isNotBlank() && rawDiscount == null) {
-      _messages.tryEmit("Enter a valid discount amount")
+      showFeedback("Enter a valid discount amount", FeedbackTone.ERROR)
       return
     }
     val discount = rawDiscount ?: 0L
     if (discount > current.subtotalCents) {
-      _messages.tryEmit("Discount cannot exceed subtotal")
+      showFeedback("Discount cannot exceed subtotal", FeedbackTone.ERROR)
       return
     }
 
@@ -655,7 +707,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           paymentMethod = current.paymentMethod,
           note = current.note,
         )
-      }.onSuccess {
+      }.onSuccess { saleId ->
         _sellState.update {
           it.copy(
             cartLines = emptyList(),
@@ -665,10 +717,16 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
             isSubmitting = false,
           )
         }
-        _messages.tryEmit("Sale recorded & stock updated")
+        showFeedback(
+          message = "Sale recorded & stock updated",
+          tone = FeedbackTone.SUCCESS,
+          actionLabel = "Undo",
+          onAction = { voidSale(saleId) },
+          durationMs = 3200L,
+        )
       }.onFailure { err ->
         _sellState.update { it.copy(isSubmitting = false) }
-        _messages.tryEmit(err.message ?: "Failed to record sale")
+        showFeedback(err.message ?: "Failed to record sale", FeedbackTone.ERROR)
       }
     }
   }
@@ -676,8 +734,8 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
   fun voidSale(saleId: Long) {
     viewModelScope.launch {
       runCatching { repository.voidSale(saleId) }
-        .onSuccess { _messages.tryEmit("Sale voided & stock restored") }
-        .onFailure { _messages.tryEmit(it.message ?: "Could not void sale") }
+        .onSuccess { showFeedback("Sale voided & stock restored", FeedbackTone.INFO) }
+        .onFailure { showFeedback(it.message ?: "Could not void sale", FeedbackTone.ERROR) }
     }
   }
 
@@ -698,11 +756,15 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch { repository.updateThemePreference(preference) }
   }
 
+  fun setOnboardingDismissed(dismissed: Boolean) {
+    viewModelScope.launch { repository.updateOnboardingDismissed(dismissed) }
+  }
+
   fun loadSampleCatalog() {
     viewModelScope.launch {
       runCatching { repository.loadSampleCatalog() }
-        .onSuccess { _messages.tryEmit("Sample catalog & sales loaded") }
-        .onFailure { _messages.tryEmit(it.message ?: "Could not load sample catalog") }
+        .onSuccess { showFeedback("Sample catalog & sales loaded", FeedbackTone.SUCCESS) }
+        .onFailure { showFeedback(it.message ?: "Could not load sample catalog", FeedbackTone.ERROR) }
     }
   }
 
@@ -712,9 +774,9 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
         .onSuccess {
           clearCart()
           unlinkPricingItem()
-          _messages.tryEmit("All local inventory, sales & movement records cleared")
+          showFeedback("All local records cleared", FeedbackTone.INFO)
         }
-        .onFailure { _messages.tryEmit(it.message ?: "Failed to clear data") }
+        .onFailure { showFeedback(it.message ?: "Failed to clear data", FeedbackTone.ERROR) }
     }
   }
 
@@ -731,10 +793,10 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch {
       runCatching { repository.importJsonBackup(jsonText) }
         .onSuccess { (items, sales, movements) ->
-          _messages.tryEmit("Restored $items items, $sales sales, $movements movements")
+          showFeedback("Restored $items items, $sales sales, $movements movements", FeedbackTone.SUCCESS)
         }
         .onFailure { err ->
-          _messages.tryEmit("Backup import failed: ${err.message ?: "Invalid file"}")
+          showFeedback("Backup import failed: ${err.message ?: "Invalid file"}", FeedbackTone.ERROR)
         }
     }
   }
@@ -743,16 +805,16 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch {
       runCatching { repository.importInventoryCsv(csvText) }
         .onSuccess { count ->
-          _messages.tryEmit("Imported $count inventory items from CSV")
+          showFeedback("Imported $count inventory items from CSV", FeedbackTone.SUCCESS)
         }
         .onFailure { err ->
-          _messages.tryEmit("CSV import failed: ${err.message ?: "Invalid CSV"}")
+          showFeedback("CSV import failed: ${err.message ?: "Invalid CSV"}", FeedbackTone.ERROR)
         }
     }
   }
 
-  fun emitMessage(message: String) {
-    _messages.tryEmit(message)
+  fun emitMessage(message: String, isError: Boolean = false) {
+    showFeedback(message, if (isError) FeedbackTone.ERROR else FeedbackTone.SUCCESS)
   }
 
   // Interactive Pricing Calculator Actions
@@ -850,7 +912,7 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     viewModelScope.launch {
       val existing = allItems.value.firstOrNull { it.id == itemId }
       if (existing == null) {
-        _messages.tryEmit("Linked item no longer exists")
+        showFeedback("Linked item no longer exists", FeedbackTone.ERROR)
         return@launch
       }
       runCatching {
@@ -865,9 +927,9 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
           notes = existing.notes,
         )
       }.onSuccess {
-        _messages.tryEmit("Updated price for \"${existing.name}\"")
+        showFeedback("Updated price for \"${existing.name}\"", FeedbackTone.SUCCESS)
       }.onFailure { err ->
-        _messages.tryEmit(err.message ?: "Failed to update item price")
+        showFeedback(err.message ?: "Failed to update item price", FeedbackTone.ERROR)
       }
     }
   }

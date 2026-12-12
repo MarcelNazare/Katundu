@@ -8,16 +8,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -28,7 +38,11 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Settings
@@ -46,22 +60,22 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -70,7 +84,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.domain.model.FeedbackTone
 import com.example.domain.model.ThemePreference
+import com.example.domain.model.UiFeedback
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.InventoryScreen
@@ -171,18 +187,12 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
   val sellState by viewModel.sellState.collectAsStateWithLifecycle()
   val pricingUiState by viewModel.pricingUiState.collectAsStateWithLifecycle()
 
-  val snackbarHostState = remember { SnackbarHostState() }
+  val activeFeedback by viewModel.activeFeedback.collectAsStateWithLifecycle()
   val navController = rememberNavController()
   val backStackEntry by navController.currentBackStackEntryAsState()
   val currentRoute = backStackEntry?.destination?.route ?: Routes.SNAPSHOT
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-
-  LaunchedEffect(Unit) {
-    viewModel.messages.collect { message ->
-      snackbarHostState.showSnackbar(message)
-    }
-  }
 
   val exportJsonLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -194,7 +204,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
           }.onSuccess {
             viewModel.emitMessage("JSON backup saved")
           }.onFailure {
-            viewModel.emitMessage("Failed to save JSON backup")
+            viewModel.emitMessage("Failed to save JSON backup", isError = true)
           }
         }
       }
@@ -206,7 +216,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
         scope.launch {
           runCatching { readUriText(context, uri) }
             .onSuccess { viewModel.restoreJsonBackup(it) }
-            .onFailure { viewModel.emitMessage("Could not read backup file") }
+            .onFailure { viewModel.emitMessage("Could not read backup file", isError = true) }
         }
       }
     }
@@ -221,7 +231,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
           }.onSuccess {
             viewModel.emitMessage("Inventory CSV exported")
           }.onFailure {
-            viewModel.emitMessage("Failed to export inventory CSV")
+            viewModel.emitMessage("Failed to export inventory CSV", isError = true)
           }
         }
       }
@@ -237,7 +247,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
           }.onSuccess {
             viewModel.emitMessage("Sales CSV exported")
           }.onFailure {
-            viewModel.emitMessage("Failed to export sales CSV")
+            viewModel.emitMessage("Failed to export sales CSV", isError = true)
           }
         }
       }
@@ -253,7 +263,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
           }.onSuccess {
             viewModel.emitMessage("Movements CSV exported")
           }.onFailure {
-            viewModel.emitMessage("Failed to export movements CSV")
+            viewModel.emitMessage("Failed to export movements CSV", isError = true)
           }
         }
       }
@@ -265,7 +275,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
         scope.launch {
           runCatching { readUriText(context, uri) }
             .onSuccess { viewModel.importInventoryCsv(it) }
-            .onFailure { viewModel.emitMessage("Could not read CSV file") }
+            .onFailure { viewModel.emitMessage("Could not read CSV file", isError = true) }
         }
       }
     }
@@ -296,7 +306,6 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
         modifier = Modifier.fillMaxSize(),
         containerColor = scheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
           Column {
             TopAppBar(
@@ -429,134 +438,161 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
             }
           }
 
-          NavHost(
-            navController = navController,
-            startDestination = Routes.SNAPSHOT,
-            modifier = Modifier.weight(1f).fillMaxSize(),
-          ) {
-            composable(Routes.SNAPSHOT) {
-              DashboardScreen(
-                snapshot = snapshot,
-                alertItems = alertItems,
-                period = period,
-                granularity = granularity,
-                settings = settings,
-                onSelectPeriod = viewModel::setSnapshotPeriod,
-                onSelectGranularity = viewModel::setTrendGranularity,
-                onNavigateToInventoryWithStatus = { status ->
-                  viewModel.setInventoryStatus(status)
-                  navigateTab(Routes.INVENTORY)
-                },
-                onNavigateToSell = { navigateTab(Routes.SELL) },
-                onNavigateToPricing = { navigateTab(Routes.PRICING) },
-                onLoadSampleCatalog = viewModel::loadSampleCatalog,
-                onRestockItem = viewModel::restockItem,
-              )
+          Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+            NavHost(
+              navController = navController,
+              startDestination = Routes.SNAPSHOT,
+              modifier = Modifier.fillMaxSize(),
+            ) {
+              composable(Routes.SNAPSHOT) {
+                DashboardScreen(
+                  snapshot = snapshot,
+                  alertItems = alertItems,
+                  existingCategories = inventoryUiState.categories,
+                  period = period,
+                  granularity = granularity,
+                  settings = settings,
+                  onSelectPeriod = viewModel::setSnapshotPeriod,
+                  onSelectGranularity = viewModel::setTrendGranularity,
+                  onSelectCurrency = viewModel::updateCurrency,
+                  onAddItem = viewModel::addItem,
+                  onDismissOnboarding = { viewModel.setOnboardingDismissed(true) },
+                  onNavigateToInventoryWithStatus = { status ->
+                    viewModel.setInventoryStatus(status)
+                    navigateTab(Routes.INVENTORY)
+                  },
+                  onNavigateToSell = { navigateTab(Routes.SELL) },
+                  onNavigateToPricing = { navigateTab(Routes.PRICING) },
+                  onLoadSampleCatalog = viewModel::loadSampleCatalog,
+                  onRestockItem = viewModel::restockItem,
+                )
+              }
+
+              composable(Routes.INVENTORY) {
+                InventoryScreen(
+                  uiState = inventoryUiState,
+                  settings = settings,
+                  observeItemMovements = viewModel::observeMovementsForItem,
+                  onSearchChange = viewModel::setInventorySearch,
+                  onCategorySelect = viewModel::setInventoryCategory,
+                  onStatusSelect = viewModel::setInventoryStatus,
+                  onSortSelect = viewModel::setInventorySort,
+                  onAddItem = viewModel::addItem,
+                  onUpdateItem = viewModel::updateItem,
+                  onDeleteItem = viewModel::deleteItem,
+                  onAdjustStock = viewModel::adjustStock,
+                  onRestockItem = viewModel::restockItem,
+                  onOpenPricingForItem = { item ->
+                    viewModel.loadItemIntoPricing(item)
+                    navigateTab(Routes.PRICING)
+                  },
+                  onQuickSellItem = { item ->
+                    viewModel.addItemToCart(item)
+                    navigateTab(Routes.SELL)
+                  },
+                  onLoadSampleCatalog = viewModel::loadSampleCatalog,
+                )
+              }
+
+              composable(Routes.SELL) {
+                SellScreen(
+                  allItems = allItems,
+                  sellState = sellState,
+                  settings = settings,
+                  onSearchChange = viewModel::setSellSearchQuery,
+                  onAddItem = viewModel::addItemToCart,
+                  onIncrementLine = viewModel::incrementCartLine,
+                  onDecrementLine = viewModel::decrementCartLine,
+                  onSetLineQuantity = viewModel::setCartLineQuantity,
+                  onClearCart = viewModel::clearCart,
+                  onDiscountChange = viewModel::setSellDiscountInput,
+                  onCashTenderedChange = viewModel::setSellCashTenderedInput,
+                  onPaymentMethodSelect = viewModel::setSellPaymentMethod,
+                  onNoteChange = viewModel::setSellNote,
+                  onCompleteSale = viewModel::completeSale,
+                  onNavigateToInventory = { navigateTab(Routes.INVENTORY) },
+                )
+              }
+
+              composable(Routes.PRICING) {
+                PricingScreen(
+                  uiState = pricingUiState,
+                  allItems = allItems,
+                  existingCategories = inventoryUiState.categories,
+                  settings = settings,
+                  onModeSelect = viewModel::setPricingMode,
+                  onUnitCostChange = viewModel::setPricingUnitCost,
+                  onExtraCostChange = viewModel::setPricingExtraCost,
+                  onTargetPercentChange = viewModel::setPricingTargetPercent,
+                  onManualSellPriceChange = viewModel::setPricingManualSellPrice,
+                  onPaymentFeePercentChange = viewModel::setPricingPaymentFeePercent,
+                  onFixedFeeChange = viewModel::setPricingFixedFee,
+                  onIncludeTaxChange = viewModel::setPricingIncludeTax,
+                  onRoundingRuleSelect = viewModel::setPricingRoundingRule,
+                  onBatchUnitsChange = viewModel::setPricingBatchUnits,
+                  onBatchOverheadChange = viewModel::setPricingBatchOverhead,
+                  onSelectInventoryItem = viewModel::loadItemIntoPricing,
+                  onUnlinkItem = viewModel::unlinkPricingItem,
+                  onApplyToLinkedItem = viewModel::applyCalculatedPriceToLinkedItem,
+                  onSaveAsNewItem = { name, sku, category, qty, reorder, cost, sell, notes ->
+                    viewModel.addItem(name, sku, category, qty, reorder, cost, sell, notes)
+                  },
+                )
+              }
+
+              composable(Routes.HISTORY) {
+                HistoryScreen(
+                  sales = filteredSales,
+                  movements = filteredMovements,
+                  searchQuery = historySearchQuery,
+                  paymentFilter = historyPaymentFilter,
+                  showVoided = historyShowVoided,
+                  movementReasonFilter = movementReasonFilter,
+                  settings = settings,
+                  onSearchQueryChange = viewModel::setHistorySearchQuery,
+                  onPaymentFilterSelect = viewModel::setHistoryPaymentFilter,
+                  onShowVoidedChange = viewModel::setHistoryShowVoided,
+                  onMovementReasonFilterSelect = viewModel::setMovementReasonFilter,
+                  onVoidSale = viewModel::voidSale,
+                )
+              }
+
+              composable(Routes.SETTINGS) {
+                val dateTag = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
+                SettingsScreen(
+                  settings = settings,
+                  onSelectCurrency = viewModel::updateCurrency,
+                  onUpdateTaxSettings = viewModel::updateTaxSettings,
+                  onUpdateDynamicColor = viewModel::updateDynamicColor,
+                  onSelectThemePreference = viewModel::updateThemePreference,
+                  onExportJsonBackup = { exportJsonLauncher.launch("katundu_backup_$dateTag.json") },
+                  onImportJsonBackup = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                  onExportInventoryCsv = { exportInventoryCsvLauncher.launch("katundu_items_$dateTag.csv") },
+                  onExportSalesCsv = { exportSalesCsvLauncher.launch("katundu_sales_$dateTag.csv") },
+                  onExportMovementsCsv = { exportMovementsCsvLauncher.launch("katundu_movements_$dateTag.csv") },
+                  onImportInventoryCsv = { importInventoryCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")) },
+                  onLoadSampleCatalog = viewModel::loadSampleCatalog,
+                  onClearAllData = viewModel::clearAllData,
+                )
+              }
             }
 
-            composable(Routes.INVENTORY) {
-              InventoryScreen(
-                uiState = inventoryUiState,
-                settings = settings,
-                observeItemMovements = viewModel::observeMovementsForItem,
-                onSearchChange = viewModel::setInventorySearch,
-                onCategorySelect = viewModel::setInventoryCategory,
-                onStatusSelect = viewModel::setInventoryStatus,
-                onSortSelect = viewModel::setInventorySort,
-                onAddItem = viewModel::addItem,
-                onUpdateItem = viewModel::updateItem,
-                onDeleteItem = viewModel::deleteItem,
-                onAdjustStock = viewModel::adjustStock,
-                onRestockItem = viewModel::restockItem,
-                onOpenPricingForItem = { item ->
-                  viewModel.loadItemIntoPricing(item)
-                  navigateTab(Routes.PRICING)
-                },
-                onQuickSellItem = { item ->
-                  viewModel.addItemToCart(item)
-                  navigateTab(Routes.SELL)
-                },
-              )
-            }
-
-            composable(Routes.SELL) {
-              SellScreen(
-                allItems = allItems,
-                sellState = sellState,
-                settings = settings,
-                onSearchChange = viewModel::setSellSearchQuery,
-                onAddItem = viewModel::addItemToCart,
-                onIncrementLine = viewModel::incrementCartLine,
-                onDecrementLine = viewModel::decrementCartLine,
-                onSetLineQuantity = viewModel::setCartLineQuantity,
-                onClearCart = viewModel::clearCart,
-                onDiscountChange = viewModel::setSellDiscountInput,
-                onCashTenderedChange = viewModel::setSellCashTenderedInput,
-                onPaymentMethodSelect = viewModel::setSellPaymentMethod,
-                onNoteChange = viewModel::setSellNote,
-                onCompleteSale = viewModel::completeSale,
-                onNavigateToInventory = { navigateTab(Routes.INVENTORY) },
-              )
-            }
-
-            composable(Routes.PRICING) {
-              PricingScreen(
-                uiState = pricingUiState,
-                allItems = allItems,
-                existingCategories = inventoryUiState.categories,
-                settings = settings,
-                onModeSelect = viewModel::setPricingMode,
-                onUnitCostChange = viewModel::setPricingUnitCost,
-                onExtraCostChange = viewModel::setPricingExtraCost,
-                onTargetPercentChange = viewModel::setPricingTargetPercent,
-                onManualSellPriceChange = viewModel::setPricingManualSellPrice,
-                onPaymentFeePercentChange = viewModel::setPricingPaymentFeePercent,
-                onFixedFeeChange = viewModel::setPricingFixedFee,
-                onIncludeTaxChange = viewModel::setPricingIncludeTax,
-                onRoundingRuleSelect = viewModel::setPricingRoundingRule,
-                onBatchUnitsChange = viewModel::setPricingBatchUnits,
-                onBatchOverheadChange = viewModel::setPricingBatchOverhead,
-                onSelectInventoryItem = viewModel::loadItemIntoPricing,
-                onUnlinkItem = viewModel::unlinkPricingItem,
-                onApplyToLinkedItem = viewModel::applyCalculatedPriceToLinkedItem,
-                onSaveAsNewItem = viewModel::addItem,
-              )
-            }
-
-            composable(Routes.HISTORY) {
-              HistoryScreen(
-                sales = filteredSales,
-                movements = filteredMovements,
-                searchQuery = historySearchQuery,
-                paymentFilter = historyPaymentFilter,
-                showVoided = historyShowVoided,
-                movementReasonFilter = movementReasonFilter,
-                settings = settings,
-                onSearchQueryChange = viewModel::setHistorySearchQuery,
-                onPaymentFilterSelect = viewModel::setHistoryPaymentFilter,
-                onShowVoidedChange = viewModel::setHistoryShowVoided,
-                onMovementReasonFilterSelect = viewModel::setMovementReasonFilter,
-                onVoidSale = viewModel::voidSale,
-              )
-            }
-
-            composable(Routes.SETTINGS) {
-              val dateTag = remember { SimpleDateFormat("yyyyMMdd", Locale.US).format(Date()) }
-              SettingsScreen(
-                settings = settings,
-                onSelectCurrency = viewModel::updateCurrency,
-                onUpdateTaxSettings = viewModel::updateTaxSettings,
-                onUpdateDynamicColor = viewModel::updateDynamicColor,
-                onSelectThemePreference = viewModel::updateThemePreference,
-                onExportJsonBackup = { exportJsonLauncher.launch("katundu_backup_$dateTag.json") },
-                onImportJsonBackup = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                onExportInventoryCsv = { exportInventoryCsvLauncher.launch("katundu_items_$dateTag.csv") },
-                onExportSalesCsv = { exportSalesCsvLauncher.launch("katundu_sales_$dateTag.csv") },
-                onExportMovementsCsv = { exportMovementsCsvLauncher.launch("katundu_movements_$dateTag.csv") },
-                onImportInventoryCsv = { importInventoryCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")) },
-                onLoadSampleCatalog = viewModel::loadSampleCatalog,
-                onClearAllData = viewModel::clearAllData,
-              )
+            androidx.compose.animation.AnimatedVisibility(
+              visible = activeFeedback != null,
+              enter = slideInVertically { -it } + fadeIn(),
+              exit = slideOutVertically { -it } + fadeOut(),
+              modifier =
+                Modifier.align(Alignment.TopCenter)
+                  .padding(horizontal = 16.dp, vertical = 10.dp)
+                  .widthIn(max = 520.dp),
+            ) {
+              activeFeedback?.let { feedback ->
+                ShadcnFloatingToast(
+                  feedback = feedback,
+                  onAction = viewModel::triggerFeedbackAction,
+                  onDismiss = viewModel::dismissFeedback,
+                )
+              }
             }
           }
         }
@@ -564,6 +600,74 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
     }
   }
 }
+
+@Composable
+private fun ShadcnFloatingToast(
+  feedback: UiFeedback,
+  onAction: () -> Unit,
+  onDismiss: () -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  val (container, border, iconTint, icon) =
+    when (feedback.tone) {
+      FeedbackTone.SUCCESS ->
+        Quadruple(scheme.surfaceContainerLowest, semantic.inStockBorder, semantic.inStock, Icons.Rounded.CheckCircle)
+      FeedbackTone.ERROR ->
+        Quadruple(semantic.outOfStockContainer, semantic.outOfStockBorder, semantic.outOfStock, Icons.Rounded.ErrorOutline)
+      FeedbackTone.INFO ->
+        Quadruple(scheme.surfaceContainerLowest, semantic.cardBorder, scheme.onSurfaceVariant, Icons.Rounded.Info)
+    }
+
+  Surface(
+    shape = RoundedCornerShape(10.dp),
+    color = container,
+    border = BorderStroke(1.dp, border),
+    shadowElevation = 2.dp,
+    modifier = Modifier.fillMaxWidth().testTag("floating_toast_banner"),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = iconTint,
+        modifier = Modifier.size(18.dp),
+      )
+      Text(
+        text = feedback.message,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+        color = scheme.onSurface,
+        modifier = Modifier.weight(1f),
+      )
+      if (feedback.actionLabel != null) {
+        TextButton(
+          onClick = onAction,
+          modifier = Modifier.testTag("floating_toast_action"),
+        ) {
+          Text(feedback.actionLabel, fontWeight = FontWeight.SemiBold)
+        }
+      }
+      IconButton(
+        onClick = onDismiss,
+        modifier = Modifier.size(36.dp).testTag("floating_toast_dismiss"),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Close,
+          contentDescription = "Dismiss notification",
+          tint = scheme.onSurfaceVariant,
+          modifier = Modifier.size(16.dp),
+        )
+      }
+    }
+  }
+}
+
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 private fun NavBadgeIcon(

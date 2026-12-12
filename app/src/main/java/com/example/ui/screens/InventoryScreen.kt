@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,12 +24,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Remove
@@ -46,7 +52,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,12 +81,14 @@ import com.example.ui.components.ShadcnBadge
 import com.example.ui.components.ShadcnBadgeVariant
 import com.example.ui.components.ShadcnCard
 import com.example.ui.components.ShadcnFilterPill
+import com.example.ui.components.ShadcnOutlineButton
 import com.example.ui.components.StockStatusBadge
 import com.example.ui.theme.LedgerNumberLarge
 import com.example.ui.theme.LedgerNumberMedium
 import com.example.ui.theme.LedgerNumberSmall
 import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.viewmodel.InventoryUiState
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 
 @Composable
@@ -99,6 +109,7 @@ fun InventoryScreen(
     costCents: Long,
     sellPriceCents: Long,
     notes: String,
+    quiet: Boolean,
   ) -> Unit,
   onUpdateItem: (
     itemId: Long,
@@ -115,6 +126,7 @@ fun InventoryScreen(
   onRestockItem: (itemId: Long, qty: Int, unitCostCents: Long, updateRef: Boolean, note: String) -> Unit,
   onOpenPricingForItem: (InventoryItemEntity) -> Unit,
   onQuickSellItem: (InventoryItemEntity) -> Unit,
+  onLoadSampleCatalog: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   var showAddDialog by remember { mutableStateOf(false) }
@@ -124,138 +136,175 @@ fun InventoryScreen(
   var historyTarget by remember { mutableStateOf<InventoryItemEntity?>(null) }
   var deleteTarget by remember { mutableStateOf<InventoryItemEntity?>(null) }
   var inlineStepReason by remember { mutableStateOf(MovementReason.ADJUSTMENT) }
+  var showInlineReasonPicker by remember { mutableStateOf(false) }
 
   val scheme = MaterialTheme.colorScheme
   val semantic = LocalSemanticColors.current
   val currency = settings.currency
+  val isFiltered =
+    uiState.searchQuery.isNotBlank() ||
+      uiState.selectedCategory != null ||
+      uiState.selectedStatus != null
+  val hasAnyCatalog = uiState.items.isNotEmpty() || isFiltered
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(modifier = Modifier.fillMaxSize().widthIn(max = 720.dp)) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        OutlinedTextField(
-          value = uiState.searchQuery,
-          onValueChange = onSearchChange,
-          placeholder = { Text("Search name, SKU, or category") },
-          leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-          trailingIcon = {
-            if (uiState.searchQuery.isNotEmpty()) {
-              IconButton(onClick = { onSearchChange("") }) {
-                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-              }
-            }
-          },
-          singleLine = true,
-          shape = MaterialTheme.shapes.medium,
-          modifier = Modifier.fillMaxWidth().testTag("inventory_search_input"),
-        )
-
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+      if (hasAnyCatalog) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          ShadcnFilterPill(
-            selected = uiState.selectedStatus == null,
-            onClick = { onStatusSelect(null) },
-            label = "All Status",
+          OutlinedTextField(
+            value = uiState.searchQuery,
+            onValueChange = onSearchChange,
+            placeholder = { Text("Search name, SKU, or category") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+              if (uiState.searchQuery.isNotEmpty()) {
+                IconButton(onClick = { onSearchChange("") }) {
+                  Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                }
+              }
+            },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().testTag("inventory_search_input"),
           )
-          StockStatus.entries.forEach { status ->
-            ShadcnFilterPill(
-              selected = uiState.selectedStatus == status,
-              onClick = { onStatusSelect(if (uiState.selectedStatus == status) null else status) },
-              label = status.label,
-              modifier = Modifier.testTag("filter_status_${status.name.lowercase()}"),
-            )
-          }
-        }
 
-        if (uiState.categories.isNotEmpty()) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             ShadcnFilterPill(
-              selected = uiState.selectedCategory == null,
-              onClick = { onCategorySelect(null) },
-              label = "All Categories",
+              selected = uiState.selectedStatus == null,
+              onClick = { onStatusSelect(null) },
+              label = "All Status",
             )
-            uiState.categories.forEach { cat ->
+            StockStatus.entries.forEach { status ->
               ShadcnFilterPill(
-                selected = uiState.selectedCategory.equals(cat, ignoreCase = true),
-                onClick = {
-                  onCategorySelect(
-                    if (uiState.selectedCategory.equals(cat, ignoreCase = true)) null else cat
-                  )
-                },
-                label = cat,
+                selected = uiState.selectedStatus == status,
+                onClick = { onStatusSelect(if (uiState.selectedStatus == status) null else status) },
+                label = status.label,
+                modifier = Modifier.testTag("filter_status_${status.name.lowercase()}"),
               )
             }
           }
-        }
 
-        // Sort & Filtered Totals Strip
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
-          InventorySortOption.entries.forEach { sortOpt ->
-            ShadcnFilterPill(
-              selected = uiState.sortOption == sortOpt,
-              onClick = { onSortSelect(sortOpt) },
-              label = sortOpt.label,
-              modifier = Modifier.testTag("sort_${sortOpt.name.lowercase()}"),
-            )
-          }
-        }
-
-        Surface(
-          shape = MaterialTheme.shapes.medium,
-          color = semantic.mutedSurface,
-          border = BorderStroke(1.dp, semantic.cardBorder),
-        ) {
-          Column(modifier = Modifier.fillMaxWidth()) {
+          if (uiState.categories.size > 1) {
             Row(
-              modifier =
-                Modifier.fillMaxWidth()
-                  .horizontalScroll(rememberScrollState())
-                  .padding(horizontal = 10.dp, vertical = 6.dp),
-              verticalAlignment = Alignment.CenterVertically,
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
               horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Text(
-                text = "+/− Tag:",
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
+              ShadcnFilterPill(
+                selected = uiState.selectedCategory == null,
+                onClick = { onCategorySelect(null) },
+                label = "All Categories",
               )
-              MovementReason.entries.forEach { reason ->
+              uiState.categories.forEach { cat ->
                 ShadcnFilterPill(
-                  selected = inlineStepReason == reason,
-                  onClick = { inlineStepReason = reason },
-                  label = reason.label,
-                  modifier = Modifier.testTag("inline_reason_${reason.code}"),
+                  selected = uiState.selectedCategory.equals(cat, ignoreCase = true),
+                  onClick = {
+                    onCategorySelect(
+                      if (uiState.selectedCategory.equals(cat, ignoreCase = true)) null else cat
+                    )
+                  },
+                  label = cat,
                 )
               }
             }
-            if (uiState.items.isNotEmpty()) {
-              HorizontalDivider(color = semantic.cardBorder)
+          }
+
+          // Sort Strip
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Icon(Icons.Rounded.SwapVert, contentDescription = null, modifier = Modifier.size(16.dp), tint = scheme.onSurfaceVariant)
+            InventorySortOption.entries.forEach { sortOpt ->
+              ShadcnFilterPill(
+                selected = uiState.sortOption == sortOpt,
+                onClick = { onSortSelect(sortOpt) },
+                label = sortOpt.label,
+                modifier = Modifier.testTag("sort_${sortOpt.name.lowercase()}"),
+              )
+            }
+          }
+
+          Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = semantic.mutedSurface,
+            border = BorderStroke(1.dp, semantic.cardBorder),
+          ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
               Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
               ) {
-                Text(
-                  text = "${uiState.items.size} items · ${uiState.totalUnits} units",
-                  style = LedgerNumberSmall,
-                  color = scheme.onSurfaceVariant,
-                )
-                Text(
-                  text = "Cost ${MoneyFormat.formatCents(uiState.totalCostCents, currency)} · Retail ${MoneyFormat.formatCents(uiState.totalRetailCents, currency)}",
-                  style = LedgerNumberSmall,
-                  color = scheme.onSurface,
-                )
+                if (uiState.items.isNotEmpty()) {
+                  Text(
+                    text = "${uiState.items.size} items · ${uiState.totalUnits} units · ${MoneyFormat.formatCents(uiState.totalRetailCents, currency)}",
+                    style = LedgerNumberSmall,
+                    color = scheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                  )
+                } else {
+                  Text(
+                    text = "Quick +/− reason",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                  )
+                }
+                Surface(
+                  onClick = { showInlineReasonPicker = !showInlineReasonPicker },
+                  shape = RoundedCornerShape(6.dp),
+                  color = scheme.surfaceContainerLowest,
+                  border = BorderStroke(1.dp, semantic.cardBorder),
+                  modifier = Modifier.testTag("toggle_inline_reason_picker"),
+                ) {
+                  Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                  ) {
+                    Text(
+                      text = "+/−: ${inlineStepReason.label}",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = scheme.onSurface,
+                    )
+                    Icon(
+                      imageVector = if (showInlineReasonPicker) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                      contentDescription = "Change quick adjustment tag",
+                      modifier = Modifier.size(14.dp),
+                    )
+                  }
+                }
+              }
+
+              if (showInlineReasonPicker) {
+                HorizontalDivider(color = semantic.cardBorder)
+                Row(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .horizontalScroll(rememberScrollState())
+                      .padding(horizontal = 10.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  MovementReason.entries.forEach { reason ->
+                    ShadcnFilterPill(
+                      selected = inlineStepReason == reason,
+                      onClick = {
+                        inlineStepReason = reason
+                        showInlineReasonPicker = false
+                      },
+                      label = reason.label,
+                      modifier = Modifier.testTag("inline_reason_${reason.code}"),
+                    )
+                  }
+                }
               }
             }
           }
@@ -264,28 +313,36 @@ fun InventoryScreen(
 
       if (uiState.items.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-          val isFiltered =
-            uiState.searchQuery.isNotBlank() ||
-              uiState.selectedCategory != null ||
-              uiState.selectedStatus != null
-          EmptyStateCard(
-            icon = Icons.Rounded.Inventory2,
-            title = if (isFiltered) "No matching items" else "No inventory items yet",
-            subtitle =
-              if (isFiltered) "Try clearing your search or status/category filters."
-              else "Add items with SKU, cost, selling price, and reorder levels to begin tracking.",
-            actionLabel = if (isFiltered) "Clear Filters" else "Add First Item",
-            onAction = {
-              if (isFiltered) {
-                onSearchChange("")
-                onCategorySelect(null)
-                onStatusSelect(null)
-              } else {
-                showAddDialog = true
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            EmptyStateCard(
+              icon = Icons.Rounded.Inventory2,
+              title = if (isFiltered) "No matching items" else "Your stock shelf is empty",
+              subtitle =
+                if (isFiltered) "Try clearing your search or status/category filters."
+                else "Add your first product with cost, selling price, and opening quantity—everything stays saved offline.",
+              actionLabel = if (isFiltered) "Clear Filters" else "Add First Item",
+              onAction = {
+                if (isFiltered) {
+                  onSearchChange("")
+                  onCategorySelect(null)
+                  onStatusSelect(null)
+                } else {
+                  showAddDialog = true
+                }
+              },
+              actionTestTag = "inventory_empty_action",
+            )
+            if (!isFiltered && onLoadSampleCatalog != null) {
+              ShadcnOutlineButton(
+                onClick = onLoadSampleCatalog,
+                modifier = Modifier.fillMaxWidth().testTag("inventory_load_sample_button"),
+              ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Or Try Sample Store")
               }
-            },
-            actionTestTag = "inventory_empty_action",
-          )
+            }
+          }
         }
       } else {
         LazyColumn(
@@ -346,8 +403,11 @@ fun InventoryScreen(
       existingCategories = uiState.categories,
       onDismiss = { showAddDialog = false },
       onSave = { name, sku, cat, qty, reorder, cost, sell, notes ->
-        onAddItem(name, sku, cat, qty, reorder, cost, sell, notes)
+        onAddItem(name, sku, cat, qty, reorder, cost, sell, notes, false)
         showAddDialog = false
+      },
+      onSaveAndContinue = { name, sku, cat, qty, reorder, cost, sell, notes ->
+        onAddItem(name, sku, cat, qty, reorder, cost, sell, notes, true)
       },
     )
   }
@@ -446,6 +506,15 @@ private fun InventoryItemCard(
   val semantic = LocalSemanticColors.current
   val status = StockStatus.fromCounts(item.quantity, item.reorderLevel)
   val marginPct = MoneyFormat.calculateMarginPercent(item.sellPriceCents, item.costCents)
+  var inlineDelta by remember(item.id) { mutableIntStateOf(0) }
+  var tapSeq by remember(item.id) { mutableIntStateOf(0) }
+
+  LaunchedEffect(tapSeq) {
+    if (tapSeq > 0) {
+      delay(1400L)
+      inlineDelta = 0
+    }
+  }
 
   ShadcnCard(
     modifier = Modifier.testTag("inventory_card_${item.id}"),
@@ -498,52 +567,73 @@ private fun InventoryItemCard(
           )
         }
 
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Surface(
-            onClick = onStepMinus,
-            enabled = item.quantity > 0,
-            shape = RoundedCornerShape(6.dp),
-            color = semantic.mutedSurface,
-            border = BorderStroke(1.dp, semantic.cardBorder),
-            modifier = Modifier.size(44.dp).testTag("step_minus_${item.id}"),
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          AnimatedVisibility(
+            visible = inlineDelta != 0,
+            enter = fadeIn(),
+            exit = fadeOut(),
           ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                Icons.Rounded.Remove,
-                contentDescription = "Decrease stock by 1 (${inlineReason.label})",
-                tint = if (item.quantity > 0) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.size(18.dp),
+            val deltaLabel = if (inlineDelta > 0) "+$inlineDelta ${inlineReason.label}" else "$inlineDelta ${inlineReason.label}"
+            ShadcnBadge(
+              text = deltaLabel,
+              variant = if (inlineDelta > 0) ShadcnBadgeVariant.SUCCESS else ShadcnBadgeVariant.WARNING,
+            )
+          }
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Surface(
+              onClick = {
+                inlineDelta -= 1
+                tapSeq += 1
+                onStepMinus()
+              },
+              enabled = item.quantity > 0,
+              shape = RoundedCornerShape(6.dp),
+              color = semantic.mutedSurface,
+              border = BorderStroke(1.dp, semantic.cardBorder),
+              modifier = Modifier.size(44.dp).testTag("step_minus_${item.id}"),
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  Icons.Rounded.Remove,
+                  contentDescription = "Decrease stock by 1 (${inlineReason.label})",
+                  tint = if (item.quantity > 0) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.4f),
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
+              Text(
+                text = item.quantity.toString(),
+                style = LedgerNumberLarge,
+                color = scheme.onSurface,
+              )
+              Text(
+                text = "min ${item.reorderLevel}",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant,
               )
             }
-          }
-          Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
-            Text(
-              text = item.quantity.toString(),
-              style = LedgerNumberLarge,
-              color = scheme.onSurface,
-            )
-            Text(
-              text = "min ${item.reorderLevel}",
-              style = MaterialTheme.typography.labelSmall,
-              color = scheme.onSurfaceVariant,
-            )
-          }
-          Surface(
-            onClick = onStepPlus,
-            shape = RoundedCornerShape(6.dp),
-            color = scheme.primary,
-            modifier = Modifier.size(44.dp).testTag("step_plus_${item.id}"),
-          ) {
-            Box(contentAlignment = Alignment.Center) {
-              Icon(
-                Icons.Rounded.Add,
-                contentDescription = "Increase stock by 1 (${inlineReason.label})",
-                tint = scheme.onPrimary,
-                modifier = Modifier.size(18.dp),
-              )
+            Surface(
+              onClick = {
+                inlineDelta += 1
+                tapSeq += 1
+                onStepPlus()
+              },
+              shape = RoundedCornerShape(6.dp),
+              color = scheme.primary,
+              modifier = Modifier.size(44.dp).testTag("step_plus_${item.id}"),
+            ) {
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  Icons.Rounded.Add,
+                  contentDescription = "Increase stock by 1 (${inlineReason.label})",
+                  tint = scheme.onPrimary,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
             }
           }
         }

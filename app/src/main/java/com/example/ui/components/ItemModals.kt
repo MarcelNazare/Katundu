@@ -63,19 +63,42 @@ fun AddEditItemDialog(
     sellPriceCents: Long,
     notes: String,
   ) -> Unit,
+  onSaveAndContinue: ((
+    name: String,
+    sku: String,
+    category: String,
+    initialQuantity: Int,
+    reorderLevel: Int,
+    costCents: Long,
+    sellPriceCents: Long,
+    notes: String,
+  ) -> Unit)? = null,
 ) {
+  val isNewItem = existingItem == null || existingItem.id == 0L
   var name by remember(existingItem) { mutableStateOf(existingItem?.name ?: "") }
   var sku by remember(existingItem) { mutableStateOf(existingItem?.sku ?: "") }
   var category by remember(existingItem) { mutableStateOf(existingItem?.category ?: "General") }
-  var qtyText by remember(existingItem) { mutableStateOf(existingItem?.quantity?.toString() ?: "0") }
+  var qtyText by remember(existingItem) {
+    mutableStateOf(
+      if (existingItem != null) existingItem.quantity.toString() else "1"
+    )
+  }
   var reorderText by remember(existingItem) { mutableStateOf(existingItem?.reorderLevel?.toString() ?: "5") }
   var costText by remember(existingItem) {
-    mutableStateOf(existingItem?.let { MoneyFormat.formatCentsPlain(it.costCents) } ?: "")
+    mutableStateOf(
+      existingItem?.takeIf { it.costCents > 0L || !isNewItem }?.let { MoneyFormat.formatCentsPlain(it.costCents) } ?: ""
+    )
   }
   var sellText by remember(existingItem) {
-    mutableStateOf(existingItem?.let { MoneyFormat.formatCentsPlain(it.sellPriceCents) } ?: "")
+    mutableStateOf(
+      existingItem?.takeIf { it.sellPriceCents > 0L || !isNewItem }?.let { MoneyFormat.formatCentsPlain(it.sellPriceCents) } ?: ""
+    )
   }
   var notes by remember(existingItem) { mutableStateOf(existingItem?.notes ?: "") }
+  var showMoreOptions by remember(existingItem) {
+    mutableStateOf(!isNewItem || !existingItem?.sku.isNullOrBlank() || !existingItem?.notes.isNullOrBlank())
+  }
+  var savedBanner by remember { mutableStateOf<String?>(null) }
   var errorMsg by remember { mutableStateOf<String?>(null) }
 
   val parsedCost = MoneyFormat.parseCentsOrNull(costText) ?: 0L
@@ -83,14 +106,55 @@ fun AddEditItemDialog(
   val unitProfit = parsedSell - parsedCost
   val marginPct = MoneyFormat.calculateMarginPercent(parsedSell, parsedCost)
   val semantic = LocalSemanticColors.current
+  val scheme = MaterialTheme.colorScheme
+  val categorySuggestions =
+    remember(existingCategories) {
+      if (existingCategories.isNotEmpty()) existingCategories.take(5)
+      else listOf("General", "Beverages", "Pantry", "Accessories")
+    }
+
+  fun validateAndBuild(
+    action: (
+      name: String,
+      sku: String,
+      category: String,
+      initialQuantity: Int,
+      reorderLevel: Int,
+      costCents: Long,
+      sellPriceCents: Long,
+      notes: String,
+    ) -> Unit,
+  ): Boolean {
+    val cleanName = name.trim()
+    if (cleanName.isEmpty()) {
+      errorMsg = "Please enter an item name."
+      return false
+    }
+    val qty = qtyText.toIntOrNull() ?: 0
+    val reorder = reorderText.toIntOrNull() ?: 5
+    val costCents =
+      if (costText.isBlank()) 0L
+      else MoneyFormat.parseCentsOrNull(costText) ?: run {
+        errorMsg = "Enter a valid unit cost."
+        return false
+      }
+    val sellCents =
+      if (sellText.isBlank()) 0L
+      else MoneyFormat.parseCentsOrNull(sellText) ?: run {
+        errorMsg = "Enter a valid selling price."
+        return false
+      }
+    action(cleanName, sku.trim(), category.trim(), qty, reorder, costCents, sellCents, notes.trim())
+    return true
+  }
 
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = RoundedCornerShape(10.dp),
-    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    containerColor = scheme.surfaceContainerLowest,
     title = {
       Text(
-        text = if (existingItem == null) "Add Inventory Item" else "Edit Item Details",
+        text = if (isNewItem) "Add Inventory Item" else "Edit Item Details",
         style = MaterialTheme.typography.titleLarge,
       )
     },
@@ -99,75 +163,35 @@ fun AddEditItemDialog(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
+        if (savedBanner != null) {
+          Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = semantic.inStockContainer,
+            border = BorderStroke(1.dp, semantic.inStockBorder),
+          ) {
+            Text(
+              text = savedBanner!!,
+              style = MaterialTheme.typography.labelMedium,
+              color = semantic.inStock,
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+            )
+          }
+        }
+
         OutlinedTextField(
           value = name,
           onValueChange = {
             name = it
             errorMsg = null
+            savedBanner = null
           },
           label = { Text("Item Name *") },
+          placeholder = { Text("e.g., Arabica Beans 250g") },
           singleLine = true,
           shape = MaterialTheme.shapes.medium,
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
           modifier = Modifier.fillMaxWidth().testTag("item_name_input"),
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          OutlinedTextField(
-            value = sku,
-            onValueChange = { sku = it },
-            label = { Text("SKU / Barcode") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.weight(1f).testTag("item_sku_input"),
-          )
-          OutlinedTextField(
-            value = category,
-            onValueChange = { category = it },
-            label = { Text("Category") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-            modifier = Modifier.weight(1f).testTag("item_category_input"),
-          )
-        }
-
-        if (existingCategories.isNotEmpty()) {
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            existingCategories.take(5).forEach { cat ->
-              ShadcnFilterPill(
-                selected = category.equals(cat, ignoreCase = true),
-                onClick = { category = cat },
-                label = cat,
-              )
-            }
-          }
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          if (existingItem == null) {
-            OutlinedTextField(
-              value = qtyText,
-              onValueChange = { if (it.all(Char::isDigit)) qtyText = it },
-              label = { Text("Opening Qty") },
-              singleLine = true,
-              shape = MaterialTheme.shapes.medium,
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-              modifier = Modifier.weight(1f).testTag("item_qty_input"),
-            )
-          }
-          OutlinedTextField(
-            value = reorderText,
-            onValueChange = { if (it.all(Char::isDigit)) reorderText = it },
-            label = { Text("Reorder Alert At") },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier.weight(1f).testTag("item_reorder_input"),
-          )
-        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           OutlinedTextField(
@@ -204,63 +228,163 @@ fun AddEditItemDialog(
           border = BorderStroke(1.dp, semantic.cardBorder),
         ) {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Text("Unit Margin", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Unit Margin", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
             Text(
               text = "${MoneyFormat.formatCents(unitProfit, currency, showPositiveSign = true)} (${MoneyFormat.formatPercent(marginPct)})",
               style = LedgerNumberSmall,
-              color = if (unitProfit >= 0) semantic.profit else MaterialTheme.colorScheme.error,
+              color = if (unitProfit >= 0) semantic.profit else scheme.error,
             )
           }
         }
 
-        OutlinedTextField(
-          value = notes,
-          onValueChange = { notes = it },
-          label = { Text("Notes (optional)") },
-          maxLines = 2,
-          shape = MaterialTheme.shapes.medium,
-          modifier = Modifier.fillMaxWidth(),
-        )
+        if (isNewItem) {
+          Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              OutlinedTextField(
+                value = qtyText,
+                onValueChange = { if (it.all(Char::isDigit)) qtyText = it },
+                label = { Text("Opening Qty") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f).testTag("item_qty_input"),
+              )
+              OutlinedTextField(
+                value = category,
+                onValueChange = { category = it },
+                label = { Text("Category") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                modifier = Modifier.weight(1f).testTag("item_category_input"),
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text("Qty:", style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
+              listOf("1", "5", "10", "25").forEach { preset ->
+                ShadcnFilterPill(
+                  selected = qtyText == preset,
+                  onClick = { qtyText = preset },
+                  label = preset,
+                )
+              }
+            }
+          }
+        } else {
+          OutlinedTextField(
+            value = category,
+            onValueChange = { category = it },
+            label = { Text("Category") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+            modifier = Modifier.fillMaxWidth().testTag("item_category_input"),
+          )
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          categorySuggestions.forEach { cat ->
+            ShadcnFilterPill(
+              selected = category.equals(cat, ignoreCase = true),
+              onClick = { category = cat },
+              label = cat,
+            )
+          }
+        }
+
+        TextButton(
+          onClick = { showMoreOptions = !showMoreOptions },
+          modifier = Modifier.testTag("toggle_more_item_options"),
+        ) {
+          Text(
+            text =
+              if (showMoreOptions) "Hide optional fields"
+              else "More details (SKU, Reorder alert, Notes)",
+            style = MaterialTheme.typography.labelMedium,
+          )
+        }
+
+        if (showMoreOptions) {
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+              value = sku,
+              onValueChange = { sku = it },
+              label = { Text("SKU / Barcode") },
+              singleLine = true,
+              shape = MaterialTheme.shapes.medium,
+              modifier = Modifier.weight(1f).testTag("item_sku_input"),
+            )
+            OutlinedTextField(
+              value = reorderText,
+              onValueChange = { if (it.all(Char::isDigit)) reorderText = it },
+              label = { Text("Reorder Alert At") },
+              singleLine = true,
+              shape = MaterialTheme.shapes.medium,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+              modifier = Modifier.weight(1f).testTag("item_reorder_input"),
+            )
+          }
+
+          OutlinedTextField(
+            value = notes,
+            onValueChange = { notes = it },
+            label = { Text("Notes (optional)") },
+            maxLines = 2,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
 
         if (errorMsg != null) {
           Text(
             text = errorMsg!!,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
+            color = scheme.error,
           )
         }
       }
     },
     confirmButton = {
-      ShadcnPrimaryButton(
-        modifier = Modifier.testTag("save_item_button"),
-        onClick = {
-          val cleanName = name.trim()
-          if (cleanName.isEmpty()) {
-            errorMsg = "Please enter an item name."
-            return@ShadcnPrimaryButton
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (isNewItem && onSaveAndContinue != null) {
+          ShadcnOutlineButton(
+            modifier = Modifier.testTag("save_and_next_item_button"),
+            onClick = {
+              val savedName = name.trim()
+              if (validateAndBuild(onSaveAndContinue)) {
+                name = ""
+                sku = ""
+                qtyText = "1"
+                costText = ""
+                sellText = ""
+                notes = ""
+                errorMsg = null
+                savedBanner = "Saved \"$savedName\" — ready for next item"
+              }
+            },
+          ) {
+            Text("Save & Next")
           }
-          val qty = qtyText.toIntOrNull() ?: 0
-          val reorder = reorderText.toIntOrNull() ?: 5
-          val costCents =
-            if (costText.isBlank()) 0L
-            else MoneyFormat.parseCentsOrNull(costText) ?: run {
-              errorMsg = "Enter a valid unit cost."
-              return@ShadcnPrimaryButton
-            }
-          val sellCents =
-            if (sellText.isBlank()) 0L
-            else MoneyFormat.parseCentsOrNull(sellText) ?: run {
-              errorMsg = "Enter a valid selling price."
-              return@ShadcnPrimaryButton
-            }
-          onSave(cleanName, sku.trim(), category.trim(), qty, reorder, costCents, sellCents, notes.trim())
-        },
-      ) {
-        Text(if (existingItem == null) "Add Item" else "Save Changes")
+        }
+        ShadcnPrimaryButton(
+          modifier = Modifier.testTag("save_item_button"),
+          onClick = { validateAndBuild(onSave) },
+        ) {
+          Text(if (isNewItem) "Add Item" else "Save Changes")
+        }
       }
     },
     dismissButton = {
@@ -326,6 +450,21 @@ fun RestockDialog(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.weight(1f).testTag("restock_cost_input"),
           )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          listOf("5", "10", "25", "50").forEach { preset ->
+            ShadcnFilterPill(
+              selected = qtyText == preset,
+              onClick = {
+                qtyText = preset
+                errorMsg = null
+              },
+              label = "+$preset",
+            )
+          }
         }
         Row(
           verticalAlignment = Alignment.CenterVertically,
