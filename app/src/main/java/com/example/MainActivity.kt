@@ -9,12 +9,16 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -91,12 +96,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -134,6 +144,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -242,7 +253,87 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    setContent { StockSaleApp() }
+    setContent {
+      var showSplash by remember { mutableStateOf(true) }
+      LaunchedEffect(Unit) {
+        delay(1200L)
+        showSplash = false
+      }
+
+      Box(modifier = Modifier.fillMaxSize()) {
+        StockSaleApp()
+        AnimatedVisibility(
+          visible = showSplash,
+          enter = fadeIn(),
+          exit = fadeOut(animationSpec = tween(400)),
+        ) {
+          CustomSplashScreen()
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun CustomSplashScreen() {
+  var startAnim by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    startAnim = true
+  }
+
+  val scale by animateFloatAsState(
+    targetValue = if (startAnim) 1f else 0.82f,
+    animationSpec = tween(durationMillis = 800, easing = FastOutSlowInEasing),
+    label = "splash_scale",
+  )
+  val alpha by animateFloatAsState(
+    targetValue = if (startAnim) 1f else 0f,
+    animationSpec = tween(durationMillis = 600),
+    label = "splash_alpha",
+  )
+
+  Box(
+    modifier = Modifier
+      .fillMaxSize()
+      .background(MaterialTheme.colorScheme.background),
+    contentAlignment = Alignment.Center,
+  ) {
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+      modifier = Modifier
+        .scale(scale)
+        .alpha(alpha)
+        .padding(24.dp),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, LocalSemanticColors.current.cardBorder),
+        shadowElevation = 8.dp,
+      ) {
+        Image(
+          painter = painterResource(id = R.drawable.ic_stock_sale_foreground_1796143892069),
+          contentDescription = "Katundu Logo",
+          modifier = Modifier
+            .size(110.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .padding(12.dp),
+        )
+      }
+      Text(
+        text = "KATUNDU",
+        style = MaterialTheme.typography.headlineMedium,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 1.5.sp,
+        color = MaterialTheme.colorScheme.onBackground,
+      )
+      Text(
+        text = "Dual-Workspace Commerce & Finance",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }
 
