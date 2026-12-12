@@ -2,85 +2,110 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Warm Merchant Ledger Light Palette
-val TealPrimaryLight = Color(0xFF0F514A)
-val TealOnPrimaryLight = Color(0xFFFFFFFF)
-val TealPrimaryContainerLight = Color(0xFFCDEEE8)
-val TealOnPrimaryContainerLight = Color(0xFF062B27)
+// Shadcn UI Zinc + Emerald Semantic Palette (Light)
+val Zinc50 = Color(0xFFFAFAFA)
+val Zinc100 = Color(0xFFF4F4F5)
+val Zinc200 = Color(0xFFE4E4E7)
+val Zinc300 = Color(0xFFD4D4D8)
+val Zinc400 = Color(0xFFA1A1AA)
+val Zinc500 = Color(0xFF71717A)
+val Zinc600 = Color(0xFF52525B)
+val Zinc700 = Color(0xFF3F3F46)
+val Zinc800 = Color(0xFF27272A)
+val Zinc900 = Color(0xFF18181B)
+val Zinc950 = Color(0xFF09090B)
+val PureWhite = Color(0xFFFFFFFF)
 
-val CopperSecondaryLight = Color(0xFFB45335)
-val CopperOnSecondaryLight = Color(0xFFFFFFFF)
-val CopperSecondaryContainerLight = Color(0xFFFFDBD0)
-val CopperOnSecondaryContainerLight = Color(0xFF3E1407)
+val ShadcnPrimaryLight = Zinc900
+val ShadcnOnPrimaryLight = Zinc50
+val ShadcnPrimaryContainerLight = Zinc100
+val ShadcnOnPrimaryContainerLight = Zinc900
 
-val HarvestTertiaryLight = Color(0xFF8C5A00)
-val HarvestOnTertiaryLight = Color(0xFFFFFFFF)
-val HarvestTertiaryContainerLight = Color(0xFFFFE0A6)
-val HarvestOnTertiaryContainerLight = Color(0xFF2D1B00)
+val ShadcnSecondaryLight = Color(0xFF059669) // Emerald-600 for profit/chart accents
+val ShadcnOnSecondaryLight = PureWhite
+val ShadcnSecondaryContainerLight = Color(0xFFD1FAE5)
+val ShadcnOnSecondaryContainerLight = Color(0xFF064E3B)
 
-val ParchmentBackgroundLight = Color(0xFFF7F4EE)
-val InkOnBackgroundLight = Color(0xFF191D1C)
-val SurfaceLight = Color(0xFFFCFBF8)
-val SurfaceVariantLight = Color(0xFFEAE5DC)
-val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
-val SurfaceContainerLowLight = Color(0xFFF3EFE8)
-val SurfaceContainerLight = Color(0xFFEDE8DF)
-val SurfaceContainerHighLight = Color(0xFFE6E0D6)
-val OnSurfaceVariantLight = Color(0xFF4B524F)
-val OutlineLight = Color(0xFF7B827E)
-val OutlineVariantLight = Color(0xFFD2CCC2)
+val ShadcnTertiaryLight = Color(0xFFD97706) // Amber-600
+val ShadcnOnTertiaryLight = PureWhite
+val ShadcnTertiaryContainerLight = Color(0xFFFEF3C7)
+val ShadcnOnTertiaryContainerLight = Color(0xFF78350F)
 
-val ErrorLight = Color(0xFFBA2B2B)
-val OnErrorLight = Color(0xFFFFFFFF)
-val ErrorContainerLight = Color(0xFFFFDAD6)
-val OnErrorContainerLight = Color(0xFF410002)
+val ShadcnBackgroundLight = Zinc50
+val ShadcnOnBackgroundLight = Zinc950
+val ShadcnSurfaceLight = PureWhite
+val ShadcnSurfaceVariantLight = Zinc100
+val ShadcnSurfaceContainerLowestLight = PureWhite
+val ShadcnSurfaceContainerLowLight = Zinc100
+val ShadcnSurfaceContainerLight = Zinc100
+val ShadcnSurfaceContainerHighLight = Zinc200
+val ShadcnOnSurfaceVariantLight = Zinc500
+val ShadcnOutlineLight = Zinc300
+val ShadcnOutlineVariantLight = Zinc200
 
-// Warm Merchant Ledger Dark Palette
-val TealPrimaryDark = Color(0xFF7AD9CD)
-val TealOnPrimaryDark = Color(0xFF003732)
-val TealPrimaryContainerDark = Color(0xFF0B4E47)
-val TealOnPrimaryContainerDark = Color(0xFFA9F4EA)
+val ShadcnErrorLight = Color(0xFFDC2626) // Red-600
+val ShadcnOnErrorLight = PureWhite
+val ShadcnErrorContainerLight = Color(0xFFFEE2E2)
+val ShadcnOnErrorContainerLight = Color(0xFF7F1D1D)
 
-val CopperSecondaryDark = Color(0xFFF2AA93)
-val CopperOnSecondaryDark = Color(0xFF561D0B)
-val CopperSecondaryContainerDark = Color(0xFF732E19)
-val CopperOnSecondaryContainerDark = Color(0xFFFFDBD0)
+// Shadcn UI Zinc + Emerald Semantic Palette (Dark)
+val ShadcnPrimaryDark = Zinc50
+val ShadcnOnPrimaryDark = Zinc900
+val ShadcnPrimaryContainerDark = Zinc800
+val ShadcnOnPrimaryContainerDark = Zinc50
 
-val HarvestTertiaryDark = Color(0xFFF5C25C)
-val HarvestOnTertiaryDark = Color(0xFF482C00)
-val HarvestTertiaryContainerDark = Color(0xFF674100)
-val HarvestOnTertiaryContainerDark = Color(0xFFFFE0A6)
+val ShadcnSecondaryDark = Color(0xFF34D399) // Emerald-400
+val ShadcnOnSecondaryDark = Color(0xFF022C22)
+val ShadcnSecondaryContainerDark = Color(0xFF064E3B)
+val ShadcnOnSecondaryContainerDark = Color(0xFFA7F3D0)
 
-val ObsidianBackgroundDark = Color(0xFF111514)
-val BoneOnBackgroundDark = Color(0xFFE6E8E5)
-val SurfaceDark = Color(0xFF141918)
-val SurfaceVariantDark = Color(0xFF2B3230)
-val SurfaceContainerLowestDark = Color(0xFF0D1110)
-val SurfaceContainerLowDark = Color(0xFF191F1E)
-val SurfaceContainerDark = Color(0xFF1F2625)
-val SurfaceContainerHighDark = Color(0xFF28302E)
-val OnSurfaceVariantDark = Color(0xFFB4BCB8)
-val OutlineDark = Color(0xFF7F8884)
-val OutlineVariantDark = Color(0xFF363E3B)
+val ShadcnTertiaryDark = Color(0xFFFBBF24) // Amber-400
+val ShadcnOnTertiaryDark = Color(0xFF451A03)
+val ShadcnTertiaryContainerDark = Color(0xFF78350F)
+val ShadcnOnTertiaryContainerDark = Color(0xFFFEF3C7)
 
-val ErrorDark = Color(0xFFFFB4AB)
-val OnErrorDark = Color(0xFF690005)
-val ErrorContainerDark = Color(0xFF93000A)
-val OnErrorContainerDark = Color(0xFFFFDAD6)
+val ShadcnBackgroundDark = Zinc950
+val ShadcnOnBackgroundDark = Zinc50
+val ShadcnSurfaceDark = Zinc950
+val ShadcnSurfaceVariantDark = Zinc800
+val ShadcnSurfaceContainerLowestDark = Color(0xFF111113)
+val ShadcnSurfaceContainerLowDark = Zinc900
+val ShadcnSurfaceContainerDark = Zinc800
+val ShadcnSurfaceContainerHighDark = Zinc700
+val ShadcnOnSurfaceVariantDark = Zinc400
+val ShadcnOutlineDark = Zinc700
+val ShadcnOutlineVariantDark = Zinc800
 
-// Semantic Status & Ledger Colors
-val InStockGreenLight = Color(0xFF157A54)
-val InStockContainerLight = Color(0xFFD5F2E5)
-val LowStockAmberLight = Color(0xFFB46900)
-val LowStockContainerLight = Color(0xFFFFE9C4)
-val OutOfStockRedLight = Color(0xFFC02F2F)
-val OutOfStockContainerLight = Color(0xFFFCE0E0)
-val ProfitEmeraldLight = Color(0xFF106F4B)
+val ShadcnErrorDark = Color(0xFFF87171) // Red-400
+val ShadcnOnErrorDark = Color(0xFF450A0A)
+val ShadcnErrorContainerDark = Color(0xFF7F1D1D)
+val ShadcnOnErrorContainerDark = Color(0xFFFECACA)
 
-val InStockGreenDark = Color(0xFF6EE0B2)
-val InStockContainerDark = Color(0xFF0B4530)
-val LowStockAmberDark = Color(0xFFF7BC56)
-val LowStockContainerDark = Color(0xFF4A2E00)
-val OutOfStockRedDark = Color(0xFFFF8F8A)
-val OutOfStockContainerDark = Color(0xFF5A1616)
-val ProfitEmeraldDark = Color(0xFF6EE0B2)
+// Semantic Status & Badge Colors (Shadcn subtle tint + border)
+val InStockGreenLight = Color(0xFF047857)
+val InStockContainerLight = Color(0xFFECFDF5)
+val InStockBorderLight = Color(0xFFA7F3D0)
+
+val LowStockAmberLight = Color(0xFFB45309)
+val LowStockContainerLight = Color(0xFFFFFBEB)
+val LowStockBorderLight = Color(0xFFFDE68A)
+
+val OutOfStockRedLight = Color(0xFFB91C1C)
+val OutOfStockContainerLight = Color(0xFFFEF2F2)
+val OutOfStockBorderLight = Color(0xFFFECACA)
+
+val ProfitEmeraldLight = Color(0xFF059669)
+
+val InStockGreenDark = Color(0xFF34D399)
+val InStockContainerDark = Color(0xFF062E22)
+val InStockBorderDark = Color(0xFF065F46)
+
+val LowStockAmberDark = Color(0xFFFBBF24)
+val LowStockContainerDark = Color(0xFF2E1E05)
+val LowStockBorderDark = Color(0xFF78350F)
+
+val OutOfStockRedDark = Color(0xFFF87171)
+val OutOfStockContainerDark = Color(0xFF330F0F)
+val OutOfStockBorderDark = Color(0xFF7F1D1D)
+
+val ProfitEmeraldDark = Color(0xFF34D399)

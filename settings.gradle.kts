@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Stock & Sale"
+rootProject.name = "Katundu"
 
 include(":app")

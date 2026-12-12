@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -26,17 +28,9 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -45,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +50,10 @@ import com.example.domain.model.MoneyFormat
 import com.example.domain.model.PaymentMethod
 import com.example.domain.model.StockStatus
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ShadcnCard
+import com.example.ui.components.ShadcnFilterPill
+import com.example.ui.components.ShadcnOutlineButton
+import com.example.ui.components.ShadcnPrimaryButton
 import com.example.ui.components.StockStatusBadge
 import com.example.ui.components.icon
 import com.example.ui.theme.LedgerNumberLarge
@@ -110,20 +109,12 @@ fun SellScreen(
     } else {
       LazyColumn(
         modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        // Active Sale Cart & Checkout Card
         item {
-          Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
-          ) {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(16.dp),
-              verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+          ShadcnCard(containerColor = scheme.surfaceContainerLowest) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -144,11 +135,12 @@ fun SellScreen(
 
               if (sellState.cartLines.isEmpty()) {
                 Surface(
-                  shape = MaterialTheme.shapes.medium,
-                  color = scheme.surfaceContainerLow,
+                  shape = RoundedCornerShape(8.dp),
+                  color = semantic.mutedSurface,
+                  border = BorderStroke(1.dp, semantic.cardBorder),
                 ) {
                   Text(
-                    text = "Tap + on any available item below to add it to this sale.",
+                    text = "Tap + Add on any available item below to build a sale.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = scheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -176,42 +168,54 @@ fun SellScreen(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                      FilledTonalIconButton(
+                      Surface(
                         onClick = { onDecrementLine(line.itemId) },
-                        modifier = Modifier.size(48.dp).testTag("cart_minus_${line.itemId}"),
+                        shape = RoundedCornerShape(6.dp),
+                        color = semantic.mutedSurface,
+                        border = BorderStroke(1.dp, semantic.cardBorder),
+                        modifier = Modifier.size(42.dp).testTag("cart_minus_${line.itemId}"),
                       ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease ${line.itemName}")
+                        Box(contentAlignment = Alignment.Center) {
+                          Icon(Icons.Rounded.Remove, contentDescription = "Decrease ${line.itemName}", modifier = Modifier.size(16.dp))
+                        }
                       }
                       Text(
                         text = "${line.quantity}",
                         style = LedgerNumberMedium,
-                        modifier = Modifier.padding(horizontal = 4.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp),
                       )
-                      FilledIconButton(
+                      Surface(
                         onClick = { onIncrementLine(line.itemId) },
                         enabled = line.quantity < line.availableQuantity,
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = scheme.primary),
-                        modifier = Modifier.size(48.dp).testTag("cart_plus_${line.itemId}"),
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (line.quantity < line.availableQuantity) scheme.primary else semantic.mutedSurface,
+                        modifier = Modifier.size(42.dp).testTag("cart_plus_${line.itemId}"),
                       ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Increase ${line.itemName}")
+                        Box(contentAlignment = Alignment.Center) {
+                          Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "Increase ${line.itemName}",
+                            tint = if (line.quantity < line.availableQuantity) scheme.onPrimary else scheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        }
                       }
                     }
                   }
-                  HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.5f))
+                  HorizontalDivider(color = semantic.cardBorder)
                 }
 
-                // Payment Method
                 Text("Payment Method", style = MaterialTheme.typography.labelLarge)
                 Row(
                   modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                   PaymentMethod.entries.forEach { method ->
-                    FilterChip(
+                    ShadcnFilterPill(
                       selected = sellState.paymentMethod == method,
                       onClick = { onPaymentMethodSelect(method) },
-                      leadingIcon = { Icon(method.icon(), contentDescription = null, modifier = Modifier.size(16.dp)) },
-                      label = { Text(method.label) },
+                      leadingIcon = { Icon(method.icon(), contentDescription = null, modifier = Modifier.size(14.dp)) },
+                      label = method.label,
                       modifier = Modifier.testTag("payment_${method.code}"),
                     )
                   }
@@ -224,6 +228,7 @@ fun SellScreen(
                     label = { Text("Discount (${currency.symbol})") },
                     placeholder = { Text("0.00") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.weight(1f).testTag("sale_discount_input"),
                   )
@@ -232,14 +237,15 @@ fun SellScreen(
                     onValueChange = onNoteChange,
                     label = { Text("Note (optional)") },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.weight(1.2f).testTag("sale_note_input"),
                   )
                 }
 
-                // Exact Cent Totals Breakdown
                 Surface(
-                  shape = MaterialTheme.shapes.medium,
-                  color = scheme.surfaceContainerLow,
+                  shape = RoundedCornerShape(8.dp),
+                  color = semantic.mutedSurface,
+                  border = BorderStroke(1.dp, semantic.cardBorder),
                 ) {
                   Column(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -250,7 +256,7 @@ fun SellScreen(
                       SummaryRow(
                         "Discount",
                         MoneyFormat.formatCents(-sellState.parsedDiscountCents, currency),
-                        valueColor = scheme.secondary,
+                        valueColor = semantic.lowStock,
                       )
                     }
                     if (settings.showTaxBreakdown) {
@@ -265,7 +271,7 @@ fun SellScreen(
                         value = MoneyFormat.formatCents(taxInfo.taxCents, currency),
                       )
                     }
-                    HorizontalDivider(color = scheme.outlineVariant)
+                    HorizontalDivider(color = semantic.cardBorder)
                     Row(
                       modifier = Modifier.fillMaxWidth(),
                       horizontalArrangement = Arrangement.SpaceBetween,
@@ -275,7 +281,7 @@ fun SellScreen(
                       Text(
                         text = MoneyFormat.formatCents(sellState.totalCents, currency),
                         style = LedgerNumberLarge,
-                        color = scheme.primary,
+                        color = scheme.onSurface,
                       )
                     }
                     Row(
@@ -296,12 +302,12 @@ fun SellScreen(
                   }
                 }
 
-                Button(
+                ShadcnPrimaryButton(
                   onClick = onCompleteSale,
                   enabled = !sellState.isSubmitting && sellState.cartLines.isNotEmpty(),
-                  modifier = Modifier.fillMaxWidth().height(50.dp).testTag("complete_sale_button"),
+                  modifier = Modifier.fillMaxWidth().height(48.dp).testTag("complete_sale_button"),
                 ) {
-                  Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                  Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                   Spacer(Modifier.width(8.dp))
                   Text("Complete Sale · ${MoneyFormat.formatCents(sellState.totalCents, currency)}")
                 }
@@ -310,7 +316,6 @@ fun SellScreen(
           }
         }
 
-        // Item Picker Header & Search
         item {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Pick Items to Sell", style = MaterialTheme.typography.titleMedium)
@@ -338,18 +343,14 @@ fun SellScreen(
           val remaining = (item.quantity - inCart).coerceAtLeast(0)
           val status = StockStatus.fromCounts(item.quantity, item.reorderLevel)
 
-          Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
-            colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
-          ) {
+          ShadcnCard(contentPadding = 12.dp) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(12.dp),
+              modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Row(
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                   verticalAlignment = Alignment.CenterVertically,
@@ -366,16 +367,17 @@ fun SellScreen(
                 Text(
                   text = MoneyFormat.formatCents(item.sellPriceCents, currency),
                   style = LedgerNumberMedium,
-                  color = scheme.primary,
+                  color = scheme.onSurface,
                 )
               }
 
-              FilledTonalButton(
+              ShadcnOutlineButton(
                 onClick = { onAddItem(item) },
                 enabled = remaining > 0,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier.testTag("pick_item_${item.id}"),
               ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(if (item.quantity <= 0) "Out" else if (remaining == 0) "Max" else "Add")
               }
@@ -393,7 +395,7 @@ fun SellScreen(
 private fun SummaryRow(
   label: String,
   value: String,
-  valueColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+  valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

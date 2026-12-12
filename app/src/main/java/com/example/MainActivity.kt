@@ -8,7 +8,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,10 +21,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.PointOfSale
 import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.PointOfSale
@@ -30,13 +34,16 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -65,9 +72,11 @@ import androidx.navigation.compose.rememberNavController
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.InventoryScreen
+import com.example.ui.screens.PricingScreen
 import com.example.ui.screens.SellScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.LedgerNumberSmall
+import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.StockSaleTheme
 import com.example.ui.viewmodel.StockSaleViewModel
 import java.text.SimpleDateFormat
@@ -81,6 +90,7 @@ object Routes {
   const val SNAPSHOT = "snapshot"
   const val INVENTORY = "inventory"
   const val SELL = "sell"
+  const val PRICING = "pricing"
   const val HISTORY = "history"
   const val SETTINGS = "settings"
 }
@@ -97,7 +107,7 @@ private val TopNavItems =
   listOf(
     NavDestinationItem(
       route = Routes.SNAPSHOT,
-      label = "Snapshot",
+      label = "Overview",
       selectedIcon = Icons.Rounded.Analytics,
       unselectedIcon = Icons.Outlined.Analytics,
       testTag = "nav_snapshot",
@@ -115,6 +125,13 @@ private val TopNavItems =
       selectedIcon = Icons.Rounded.PointOfSale,
       unselectedIcon = Icons.Outlined.PointOfSale,
       testTag = "nav_sell",
+    ),
+    NavDestinationItem(
+      route = Routes.PRICING,
+      label = "Pricing",
+      selectedIcon = Icons.Rounded.Calculate,
+      unselectedIcon = Icons.Outlined.Calculate,
+      testTag = "nav_pricing",
     ),
     NavDestinationItem(
       route = Routes.HISTORY,
@@ -147,6 +164,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
   val period by viewModel.snapshotPeriod.collectAsStateWithLifecycle()
   val granularity by viewModel.trendGranularity.collectAsStateWithLifecycle()
   val sellState by viewModel.sellState.collectAsStateWithLifecycle()
+  val pricingUiState by viewModel.pricingUiState.collectAsStateWithLifecycle()
 
   val snackbarHostState = remember { SnackbarHostState() }
   val navController = rememberNavController()
@@ -161,7 +179,6 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
     }
   }
 
-  // SAF Document Launchers (Zero Storage Permissions Required)
   val exportJsonLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
       if (uri != null) {
@@ -257,83 +274,106 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
   }
 
   StockSaleTheme(dynamicColor = settings.useDynamicColor) {
+    val semantic = LocalSemanticColors.current
+    val scheme = MaterialTheme.colorScheme
+
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val useNavRail = maxWidth >= 600.dp
 
       Scaffold(
         modifier = Modifier.fillMaxSize(),
+        containerColor = scheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
-          TopAppBar(
-            colors =
-              TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                titleContentColor = MaterialTheme.colorScheme.onBackground,
-              ),
-            navigationIcon = {
-              if (currentRoute == Routes.SETTINGS) {
-                IconButton(onClick = { navController.popBackStack() }) {
-                  Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+          Column {
+            TopAppBar(
+              colors =
+                TopAppBarDefaults.topAppBarColors(
+                  containerColor = scheme.surfaceContainerLowest,
+                  titleContentColor = scheme.onSurface,
+                ),
+              navigationIcon = {
+                if (currentRoute == Routes.SETTINGS) {
+                  IconButton(onClick = { navController.popBackStack() }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                  }
                 }
-              }
-            },
-            title = {
-              Text(
-                text =
-                  if (currentRoute == Routes.SETTINGS) "Settings"
-                  else stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-              )
-            },
-            actions = {
-              Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.padding(end = 4.dp),
-              ) {
+              },
+              title = {
                 Text(
-                  text = "${settings.currency.code} · ${settings.currency.symbol}",
-                  style = LedgerNumberSmall,
-                  color = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  text =
+                    if (currentRoute == Routes.SETTINGS) "Settings"
+                    else stringResource(R.string.app_name),
+                  style = MaterialTheme.typography.titleLarge,
                 )
-              }
-              if (currentRoute != Routes.SETTINGS) {
-                IconButton(
-                  onClick = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
-                  modifier = Modifier.testTag("open_settings_button"),
+              },
+              actions = {
+                Surface(
+                  shape = RoundedCornerShape(6.dp),
+                  color = semantic.mutedSurface,
+                  border = BorderStroke(1.dp, semantic.cardBorder),
+                  modifier = Modifier.padding(end = 4.dp),
                 ) {
-                  Icon(Icons.Rounded.Settings, contentDescription = "Settings and Backups")
+                  Text(
+                    text = "${settings.currency.code} · ${settings.currency.symbol}",
+                    style = LedgerNumberSmall,
+                    color = scheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
                 }
-              }
-            },
-          )
+                if (currentRoute != Routes.SETTINGS) {
+                  IconButton(
+                    onClick = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+                    modifier = Modifier.testTag("open_settings_button"),
+                  ) {
+                    Icon(Icons.Rounded.Settings, contentDescription = "Settings and Backups")
+                  }
+                }
+              },
+            )
+            HorizontalDivider(color = semantic.cardBorder)
+          }
         },
         bottomBar = {
           if (!useNavRail && currentRoute != Routes.SETTINGS) {
-            NavigationBar(windowInsets = WindowInsets.navigationBars) {
-              TopNavItems.forEach { item ->
-                val selected = currentRoute == item.route
-                val badgeCount =
-                  when (item.route) {
-                    Routes.SELL -> sellState.totalUnitsInCart
-                    Routes.SNAPSHOT -> alertItems.size
-                    else -> 0
-                  }
-                NavigationBarItem(
-                  selected = selected,
-                  onClick = { navigateTab(item.route) },
-                  icon = {
-                    NavBadgeIcon(
-                      icon = if (selected) item.selectedIcon else item.unselectedIcon,
-                      contentDescription = item.label,
-                      badgeCount = badgeCount,
-                    )
-                  },
-                  label = { Text(item.label) },
-                  modifier = Modifier.testTag(item.testTag),
-                )
+            Column {
+              HorizontalDivider(color = semantic.cardBorder)
+              NavigationBar(
+                containerColor = scheme.surfaceContainerLowest,
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets.navigationBars,
+              ) {
+                TopNavItems.forEach { item ->
+                  val selected = currentRoute == item.route
+                  val badgeCount =
+                    when (item.route) {
+                      Routes.SELL -> sellState.totalUnitsInCart
+                      Routes.SNAPSHOT -> alertItems.size
+                      else -> 0
+                    }
+                  NavigationBarItem(
+                    selected = selected,
+                    onClick = { navigateTab(item.route) },
+                    colors =
+                      NavigationBarItemDefaults.colors(
+                        selectedIconColor = scheme.onSurface,
+                        selectedTextColor = scheme.onSurface,
+                        indicatorColor = semantic.mutedSurface,
+                        unselectedIconColor = scheme.onSurfaceVariant,
+                        unselectedTextColor = scheme.onSurfaceVariant,
+                      ),
+                    icon = {
+                      NavBadgeIcon(
+                        icon = if (selected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = item.label,
+                        badgeCount = badgeCount,
+                      )
+                    },
+                    label = { Text(item.label, maxLines = 1) },
+                    modifier = Modifier.testTag(item.testTag),
+                  )
+                }
               }
             }
           }
@@ -341,7 +381,9 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
       ) { innerPadding ->
         Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
           if (useNavRail && currentRoute != Routes.SETTINGS) {
-            NavigationRail {
+            NavigationRail(
+              containerColor = scheme.surfaceContainerLowest,
+            ) {
               TopNavItems.forEach { item ->
                 val selected = currentRoute == item.route
                 val badgeCount =
@@ -353,6 +395,14 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 NavigationRailItem(
                   selected = selected,
                   onClick = { navigateTab(item.route) },
+                  colors =
+                    NavigationRailItemDefaults.colors(
+                      selectedIconColor = scheme.onSurface,
+                      selectedTextColor = scheme.onSurface,
+                      indicatorColor = semantic.mutedSurface,
+                      unselectedIconColor = scheme.onSurfaceVariant,
+                      unselectedTextColor = scheme.onSurfaceVariant,
+                    ),
                   icon = {
                     NavBadgeIcon(
                       icon = if (selected) item.selectedIcon else item.unselectedIcon,
@@ -360,7 +410,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                       badgeCount = badgeCount,
                     )
                   },
-                  label = { Text(item.label) },
+                  label = { Text(item.label, maxLines = 1) },
                   modifier = Modifier.testTag(item.testTag),
                 )
               }
@@ -383,6 +433,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 onSelectGranularity = viewModel::setTrendGranularity,
                 onNavigateToInventory = { navigateTab(Routes.INVENTORY) },
                 onNavigateToSell = { navigateTab(Routes.SELL) },
+                onNavigateToPricing = { navigateTab(Routes.PRICING) },
                 onRestockItem = viewModel::restockItem,
               )
             }
@@ -400,6 +451,10 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 onDeleteItem = viewModel::deleteItem,
                 onAdjustStock = viewModel::adjustStock,
                 onRestockItem = viewModel::restockItem,
+                onOpenPricingForItem = { item ->
+                  viewModel.loadItemIntoPricing(item)
+                  navigateTab(Routes.PRICING)
+                },
               )
             }
 
@@ -418,6 +473,30 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 onNoteChange = viewModel::setSellNote,
                 onCompleteSale = viewModel::completeSale,
                 onNavigateToInventory = { navigateTab(Routes.INVENTORY) },
+              )
+            }
+
+            composable(Routes.PRICING) {
+              PricingScreen(
+                uiState = pricingUiState,
+                allItems = allItems,
+                existingCategories = inventoryUiState.categories,
+                settings = settings,
+                onModeSelect = viewModel::setPricingMode,
+                onUnitCostChange = viewModel::setPricingUnitCost,
+                onExtraCostChange = viewModel::setPricingExtraCost,
+                onTargetPercentChange = viewModel::setPricingTargetPercent,
+                onManualSellPriceChange = viewModel::setPricingManualSellPrice,
+                onPaymentFeePercentChange = viewModel::setPricingPaymentFeePercent,
+                onFixedFeeChange = viewModel::setPricingFixedFee,
+                onIncludeTaxChange = viewModel::setPricingIncludeTax,
+                onRoundingRuleSelect = viewModel::setPricingRoundingRule,
+                onBatchUnitsChange = viewModel::setPricingBatchUnits,
+                onBatchOverheadChange = viewModel::setPricingBatchOverhead,
+                onSelectInventoryItem = viewModel::loadItemIntoPricing,
+                onUnlinkItem = viewModel::unlinkPricingItem,
+                onApplyToLinkedItem = viewModel::applyCalculatedPriceToLinkedItem,
+                onSaveAsNewItem = viewModel::addItem,
               )
             }
 

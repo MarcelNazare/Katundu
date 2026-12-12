@@ -1,7 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,9 +30,6 @@ import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,7 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,33 +63,18 @@ fun StockStatusBadge(
   status: StockStatus,
   modifier: Modifier = Modifier,
 ) {
-  val semantic = LocalSemanticColors.current
-  val (bg, fg, icon) =
+  val (variant, icon) =
     when (status) {
-      StockStatus.IN_STOCK -> Triple(semantic.inStockContainer, semantic.inStock, Icons.Rounded.CheckCircle)
-      StockStatus.LOW_STOCK -> Triple(semantic.lowStockContainer, semantic.lowStock, Icons.Rounded.WarningAmber)
-      StockStatus.OUT_OF_STOCK -> Triple(semantic.outOfStockContainer, semantic.outOfStock, Icons.Rounded.Inventory2)
+      StockStatus.IN_STOCK -> ShadcnBadgeVariant.SUCCESS to Icons.Rounded.CheckCircle
+      StockStatus.LOW_STOCK -> ShadcnBadgeVariant.WARNING to Icons.Rounded.WarningAmber
+      StockStatus.OUT_OF_STOCK -> ShadcnBadgeVariant.DESTRUCTIVE to Icons.Rounded.Inventory2
     }
-  Surface(
+  ShadcnBadge(
+    text = status.label,
+    variant = variant,
     modifier = modifier,
-    shape = RoundedCornerShape(8.dp),
-    color = bg,
-    contentColor = fg,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp))
-      Text(
-        text = status.label,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-      )
-    }
-  }
+    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(12.dp)) },
+  )
 }
 
 @Composable
@@ -99,35 +82,20 @@ fun MovementReasonBadge(
   reason: MovementReason,
   modifier: Modifier = Modifier,
 ) {
-  val semantic = LocalSemanticColors.current
-  val scheme = MaterialTheme.colorScheme
-  val (bg, fg, icon) =
+  val (variant, icon) =
     when (reason) {
-      MovementReason.PURCHASE -> Triple(semantic.inStockContainer, semantic.inStock, Icons.Rounded.ShoppingBag)
-      MovementReason.SALE -> Triple(scheme.primaryContainer, scheme.onPrimaryContainer, Icons.Rounded.ReceiptLong)
-      MovementReason.ADJUSTMENT -> Triple(scheme.surfaceContainerHigh, scheme.onSurfaceVariant, Icons.Rounded.Tune)
-      MovementReason.RETURN -> Triple(semantic.lowStockContainer, semantic.lowStock, Icons.Rounded.Replay)
-      MovementReason.DAMAGE -> Triple(semantic.outOfStockContainer, semantic.outOfStock, Icons.Rounded.BrokenImage)
+      MovementReason.PURCHASE -> ShadcnBadgeVariant.SUCCESS to Icons.Rounded.ShoppingBag
+      MovementReason.SALE -> ShadcnBadgeVariant.DEFAULT to Icons.Rounded.ReceiptLong
+      MovementReason.ADJUSTMENT -> ShadcnBadgeVariant.SECONDARY to Icons.Rounded.Tune
+      MovementReason.RETURN -> ShadcnBadgeVariant.WARNING to Icons.Rounded.Replay
+      MovementReason.DAMAGE -> ShadcnBadgeVariant.DESTRUCTIVE to Icons.Rounded.BrokenImage
     }
-  Surface(
+  ShadcnBadge(
+    text = reason.label,
+    variant = variant,
     modifier = modifier,
-    shape = RoundedCornerShape(8.dp),
-    color = bg,
-    contentColor = fg,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Icon(icon, contentDescription = null, modifier = Modifier.size(13.dp))
-      Text(
-        text = reason.label,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.SemiBold,
-      )
-    }
-  }
+    leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(12.dp)) },
+  )
 }
 
 fun PaymentMethod.icon(): ImageVector =
@@ -148,50 +116,53 @@ fun EmptyStateCard(
   actionTestTag: String = "empty_state_action_button",
   modifier: Modifier = Modifier,
 ) {
-  Card(
-    modifier = modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  ShadcnCard(
+    modifier = modifier,
+    containerColor = scheme.surfaceContainerLowest,
+    contentPadding = 24.dp,
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
+      modifier = Modifier.fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Box(
-        modifier =
-          Modifier.size(56.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
+      Surface(
+        modifier = Modifier.size(48.dp),
+        shape = RoundedCornerShape(10.dp),
+        color = semantic.mutedSurface,
+        border = BorderStroke(1.dp, semantic.cardBorder),
       ) {
-        Icon(
-          imageVector = icon,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onPrimaryContainer,
-          modifier = Modifier.size(28.dp),
-        )
+        Box(contentAlignment = Alignment.Center) {
+          Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = scheme.onSurface,
+            modifier = Modifier.size(22.dp),
+          )
+        }
       }
       Spacer(Modifier.height(14.dp))
       Text(
         text = title,
         style = MaterialTheme.typography.titleMedium,
-        color = MaterialTheme.colorScheme.onSurface,
+        color = scheme.onSurface,
         textAlign = TextAlign.Center,
       )
       Spacer(Modifier.height(6.dp))
       Text(
         text = subtitle,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = scheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
       )
       if (actionLabel != null && onAction != null) {
         Spacer(Modifier.height(18.dp))
-        Button(
+        ShadcnPrimaryButton(
           onClick = onAction,
           modifier = Modifier.testTag(actionTestTag),
         ) {
-          Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+          Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(Modifier.width(6.dp))
           Text(actionLabel)
         }
@@ -220,7 +191,7 @@ fun SalesProfitTrendChart(
     ) {
       Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         LegendDot(color = scheme.primary, label = "Revenue")
-        LegendDot(color = scheme.secondary, label = "Profit")
+        LegendDot(color = semantic.profit, label = "Profit")
       }
       Text(
         text = "Peak ${MoneyFormat.formatCents(if (buckets.all { it.revenueCents == 0L }) 0L else maxVal, currency)}",
@@ -236,31 +207,31 @@ fun SalesProfitTrendChart(
         modifier =
           Modifier.fillMaxWidth()
             .height(130.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.surfaceContainerLow),
+            .clip(RoundedCornerShape(8.dp))
+            .background(semantic.mutedSurface)
+            .border(1.dp, semantic.cardBorder, RoundedCornerShape(8.dp)),
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = "No sales in this trend window yet",
+          text = "No sales recorded in this period yet",
           style = MaterialTheme.typography.bodyMedium,
           color = scheme.onSurfaceVariant,
         )
       }
     } else {
-      val gridColor = scheme.outlineVariant.copy(alpha = 0.65f)
+      val gridColor = semantic.cardBorder
       val revColor = scheme.primary
-      val profColor = scheme.secondary
+      val profColor = semantic.profit
       val negColor = semantic.outOfStock
 
       Canvas(modifier = Modifier.fillMaxWidth().height(132.dp)) {
         val count = buckets.size.coerceAtLeast(1)
         val groupWidth = size.width / count
-        val barWidth = (groupWidth * 0.28f).coerceIn(8.dp.toPx(), 20.dp.toPx())
+        val barWidth = (groupWidth * 0.26f).coerceIn(8.dp.toPx(), 18.dp.toPx())
         val gap = 4.dp.toPx()
         val chartHeight = size.height - 6.dp.toPx()
 
-        // Horizontal dashed grid lines
-        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+        val dashEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
         for (i in 0..2) {
           val y = chartHeight * (i / 2f)
           drawLine(
@@ -285,7 +256,7 @@ fun SalesProfitTrendChart(
               color = revColor,
               topLeft = Offset(centerX - barWidth - gap / 2f, chartHeight - revH),
               size = Size(barWidth, revH),
-              cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+              cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
             )
           }
           if (profH > 0f) {
@@ -293,7 +264,7 @@ fun SalesProfitTrendChart(
               color = if (bucket.profitCents < 0L) negColor else profColor,
               topLeft = Offset(centerX + gap / 2f, chartHeight - profH),
               size = Size(barWidth, profH),
-              cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+              cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
             )
           }
         }

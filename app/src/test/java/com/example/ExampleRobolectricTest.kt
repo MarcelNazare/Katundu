@@ -43,8 +43,8 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `app name matches Stock and Sale`() {
-    assertEquals("Stock & Sale", context.getString(R.string.app_name))
+  fun `app name matches Katundu`() {
+    assertEquals("Katundu", context.getString(R.string.app_name))
   }
 
   @Test

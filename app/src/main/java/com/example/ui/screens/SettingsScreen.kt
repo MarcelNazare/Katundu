@@ -21,14 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -45,6 +40,11 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MoneyFormat
+import com.example.ui.components.ShadcnCard
+import com.example.ui.components.ShadcnFilterPill
+import com.example.ui.components.ShadcnOutlineButton
+import com.example.ui.components.ShadcnPrimaryButton
+import com.example.ui.theme.LocalSemanticColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -65,25 +65,28 @@ fun SettingsScreen(
     mutableStateOf((settings.taxRateBps / 100.0).let { if (settings.taxRateBps % 100 == 0) "${settings.taxRateBps / 100}" else "$it" })
   }
   val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
       modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
       contentPadding = PaddingValues(16.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
-        Text("Settings & Backups", style = MaterialTheme.typography.headlineMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text("Settings & Backups", style = MaterialTheme.typography.headlineMedium)
+          Text(
+            text = "Currency, tax display, theme, and local file backups",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
       }
 
-      // Currency Card
       item {
-        Card(
-          modifier = Modifier.fillMaxWidth(),
-          shape = MaterialTheme.shapes.large,
-          colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
-        ) {
-          Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShadcnCard {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Currency", style = MaterialTheme.typography.titleMedium)
             Text(
               text = "All monetary figures are stored in exact minor units (cents) locally.",
@@ -95,10 +98,10 @@ fun SettingsScreen(
               verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               CurrencyOption.entries.forEach { opt ->
-                FilterChip(
+                ShadcnFilterPill(
                   selected = settings.currency == opt,
                   onClick = { onSelectCurrency(opt) },
-                  label = { Text("${opt.code} (${opt.symbol})") },
+                  label = "${opt.code} (${opt.symbol})",
                   modifier = Modifier.testTag("currency_${opt.code}"),
                 )
               }
@@ -107,14 +110,9 @@ fun SettingsScreen(
         }
       }
 
-      // Display Tax Settings Card
       item {
-        Card(
-          modifier = Modifier.fillMaxWidth(),
-          shape = MaterialTheme.shapes.large,
-          colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
-        ) {
-          Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShadcnCard {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -123,7 +121,7 @@ fun SettingsScreen(
               Column(modifier = Modifier.weight(1f)) {
                 Text("Display Tax Breakdown", style = MaterialTheme.typography.titleMedium)
                 Text(
-                  text = "Show estimated tax on Snapshot, Sell, and Sales History without generating invoices.",
+                  text = "Show estimated tax on Overview, Sell, and Sales History without generating invoices.",
                   style = MaterialTheme.typography.bodySmall,
                   color = scheme.onSurfaceVariant,
                 )
@@ -140,7 +138,7 @@ fun SettingsScreen(
 
             if (settings.showTaxBreakdown) {
               Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
                 OutlinedTextField(
@@ -153,18 +151,19 @@ fun SettingsScreen(
                   },
                   label = { Text("Tax Rate (%)") },
                   singleLine = true,
+                  shape = MaterialTheme.shapes.medium,
                   keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                   modifier = Modifier.weight(1f),
                 )
-                FilterChip(
+                ShadcnFilterPill(
                   selected = settings.taxInclusive,
                   onClick = { onUpdateTaxSettings(true, settings.taxRateBps, true) },
-                  label = { Text("Inclusive") },
+                  label = "Inclusive",
                 )
-                FilterChip(
+                ShadcnFilterPill(
                   selected = !settings.taxInclusive,
                   onClick = { onUpdateTaxSettings(true, settings.taxRateBps, false) },
-                  label = { Text("Exclusive") },
+                  label = "Exclusive",
                 )
               }
             }
@@ -172,22 +171,17 @@ fun SettingsScreen(
         }
       }
 
-      // Theme Card
       item {
-        Card(
-          modifier = Modifier.fillMaxWidth(),
-          shape = MaterialTheme.shapes.large,
-          colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
-        ) {
+        ShadcnCard {
           Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text("Dynamic Wallpaper Colors", style = MaterialTheme.typography.titleMedium)
               Text(
-                text = "Use Android 12+ system palette instead of the default Merchant Ledger palette.",
+                text = "Use Android 12+ system palette instead of the Shadcn Zinc palette.",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
               )
@@ -200,23 +194,18 @@ fun SettingsScreen(
         }
       }
 
-      // Portability: JSON & CSV Backups
       item {
-        Card(
-          modifier = Modifier.fillMaxWidth(),
-          shape = MaterialTheme.shapes.large,
-          colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
-        ) {
-          Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShadcnCard {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Portability & Local Backups", style = MaterialTheme.typography.titleMedium)
             Text(
-              text = "Export full JSON backups or CSV spreadsheets directly via Android's file picker—no cloud account required.",
+              text = "Export full JSON backups or CSV spreadsheets directly via Android's file picker.",
               style = MaterialTheme.typography.bodySmall,
               color = scheme.onSurfaceVariant,
             )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              Button(
+              ShadcnPrimaryButton(
                 onClick = onExportJsonBackup,
                 modifier = Modifier.weight(1f).testTag("export_json_button"),
               ) {
@@ -224,7 +213,7 @@ fun SettingsScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("Export JSON")
               }
-              OutlinedButton(
+              ShadcnOutlineButton(
                 onClick = onImportJsonBackup,
                 modifier = Modifier.weight(1f).testTag("import_json_button"),
               ) {
@@ -234,30 +223,30 @@ fun SettingsScreen(
               }
             }
 
-            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(color = semantic.cardBorder)
             Text("CSV Spreadsheets", style = MaterialTheme.typography.labelLarge)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              OutlinedButton(onClick = onExportInventoryCsv, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
+              ShadcnOutlineButton(onClick = onExportInventoryCsv, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Items CSV")
               }
-              OutlinedButton(onClick = onImportInventoryCsv, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+              ShadcnOutlineButton(onClick = onImportInventoryCsv, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Import CSV")
               }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              OutlinedButton(onClick = onExportSalesCsv, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
+              ShadcnOutlineButton(onClick = onExportSalesCsv, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Sales CSV")
               }
-              OutlinedButton(onClick = onExportMovementsCsv, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(16.dp))
+              ShadcnOutlineButton(onClick = onExportMovementsCsv, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Movements CSV")
               }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -31,16 +33,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -60,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.InventoryItemEntity
 import com.example.data.local.StockMovementEntity
 import com.example.domain.model.AppSettings
+import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.MovementReason
 import com.example.domain.model.StockStatus
@@ -68,6 +66,10 @@ import com.example.ui.components.CustomAdjustStockDialog
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ItemMovementsDialog
 import com.example.ui.components.RestockDialog
+import com.example.ui.components.ShadcnBadge
+import com.example.ui.components.ShadcnBadgeVariant
+import com.example.ui.components.ShadcnCard
+import com.example.ui.components.ShadcnFilterPill
 import com.example.ui.components.StockStatusBadge
 import com.example.ui.theme.LedgerNumberLarge
 import com.example.ui.theme.LedgerNumberMedium
@@ -107,6 +109,7 @@ fun InventoryScreen(
   onDeleteItem: (InventoryItemEntity) -> Unit,
   onAdjustStock: (itemId: Long, delta: Int, reason: MovementReason, note: String) -> Unit,
   onRestockItem: (itemId: Long, qty: Int, unitCostCents: Long, updateRef: Boolean, note: String) -> Unit,
+  onOpenPricingForItem: (InventoryItemEntity) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var showAddDialog by remember { mutableStateOf(false) }
@@ -118,11 +121,11 @@ fun InventoryScreen(
   var inlineStepReason by remember { mutableStateOf(MovementReason.ADJUSTMENT) }
 
   val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
   val currency = settings.currency
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(modifier = Modifier.fillMaxSize().widthIn(max = 720.dp)) {
-      // Search + Filters header
       Column(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -144,61 +147,59 @@ fun InventoryScreen(
           modifier = Modifier.fillMaxWidth().testTag("inventory_search_input"),
         )
 
-        // Status filter chips
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          FilterChip(
+          ShadcnFilterPill(
             selected = uiState.selectedStatus == null,
             onClick = { onStatusSelect(null) },
-            label = { Text("All Status") },
+            label = "All Status",
           )
           StockStatus.entries.forEach { status ->
-            FilterChip(
+            ShadcnFilterPill(
               selected = uiState.selectedStatus == status,
               onClick = { onStatusSelect(if (uiState.selectedStatus == status) null else status) },
-              label = { Text(status.label) },
+              label = status.label,
               modifier = Modifier.testTag("filter_status_${status.name.lowercase()}"),
             )
           }
         }
 
-        // Category chips (when categories exist)
         if (uiState.categories.isNotEmpty()) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            FilterChip(
+            ShadcnFilterPill(
               selected = uiState.selectedCategory == null,
               onClick = { onCategorySelect(null) },
-              label = { Text("All Categories") },
+              label = "All Categories",
             )
             uiState.categories.forEach { cat ->
-              FilterChip(
+              ShadcnFilterPill(
                 selected = uiState.selectedCategory.equals(cat, ignoreCase = true),
                 onClick = {
                   onCategorySelect(
                     if (uiState.selectedCategory.equals(cat, ignoreCase = true)) null else cat
                   )
                 },
-                label = { Text(cat) },
+                label = cat,
               )
             }
           }
         }
 
-        // Inline +/- reason tag selector
         Surface(
-          shape = MaterialTheme.shapes.small,
-          color = scheme.surfaceContainerLow,
+          shape = MaterialTheme.shapes.medium,
+          color = semantic.mutedSurface,
+          border = BorderStroke(1.dp, semantic.cardBorder),
         ) {
           Row(
             modifier =
               Modifier.fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
@@ -208,10 +209,10 @@ fun InventoryScreen(
               color = scheme.onSurfaceVariant,
             )
             MovementReason.entries.forEach { reason ->
-              FilterChip(
+              ShadcnFilterPill(
                 selected = inlineStepReason == reason,
                 onClick = { inlineStepReason = reason },
-                label = { Text(reason.label) },
+                label = reason.label,
                 modifier = Modifier.testTag("inline_reason_${reason.code}"),
               )
             }
@@ -263,6 +264,7 @@ fun InventoryScreen(
               },
               onRestock = { restockTarget = item },
               onAdjust = { adjustTarget = item },
+              onPriceCalc = { onOpenPricingForItem(item) },
               onHistory = { historyTarget = item },
               onEdit = { editTarget = item },
               onDelete = { deleteTarget = item },
@@ -276,6 +278,8 @@ fun InventoryScreen(
       onClick = { showAddDialog = true },
       containerColor = scheme.primary,
       contentColor = scheme.onPrimary,
+      shape = RoundedCornerShape(10.dp),
+      elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
       modifier =
         Modifier.align(Alignment.BottomEnd)
           .padding(16.dp)
@@ -356,7 +360,9 @@ fun InventoryScreen(
   deleteTarget?.let { target ->
     AlertDialog(
       onDismissRequest = { deleteTarget = null },
-      title = { Text("Delete Item?") },
+      shape = RoundedCornerShape(10.dp),
+      containerColor = scheme.surfaceContainerLowest,
+      title = { Text("Delete Item?", style = MaterialTheme.typography.titleLarge) },
       text = {
         Text("Remove \"${target.name}\" from inventory? Past sale snapshots and movement logs remain preserved.")
       },
@@ -381,12 +387,13 @@ fun InventoryScreen(
 @Composable
 private fun InventoryItemCard(
   item: InventoryItemEntity,
-  currency: com.example.domain.model.CurrencyOption,
+  currency: CurrencyOption,
   inlineReason: MovementReason,
   onStepMinus: () -> Unit,
   onStepPlus: () -> Unit,
   onRestock: () -> Unit,
   onAdjust: () -> Unit,
+  onPriceCalc: () -> Unit,
   onHistory: () -> Unit,
   onEdit: () -> Unit,
   onDelete: () -> Unit,
@@ -396,41 +403,30 @@ private fun InventoryItemCard(
   val status = StockStatus.fromCounts(item.quantity, item.reorderLevel)
   val marginPct = MoneyFormat.calculateMarginPercent(item.sellPriceCents, item.costCents)
 
-  Card(
-    modifier = Modifier.fillMaxWidth().testTag("inventory_card_${item.id}"),
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
+  ShadcnCard(
+    modifier = Modifier.testTag("inventory_card_${item.id}"),
+    contentPadding = 14.dp,
   ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Top,
       ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
           Text(
             text = item.name,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.SemiBold,
           )
           Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Surface(
-              shape = RoundedCornerShape(6.dp),
-              color = scheme.surfaceContainer,
-            ) {
-              Text(
-                text = item.category,
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-              )
-            }
+            ShadcnBadge(text = item.category, variant = ShadcnBadgeVariant.SECONDARY)
             if (item.sku.isNotBlank()) {
               Text(
-                text = "SKU: ${item.sku}",
+                text = "SKU ${item.sku}",
                 style = LedgerNumberSmall,
                 color = scheme.onSurfaceVariant,
               )
@@ -440,7 +436,6 @@ private fun InventoryItemCard(
         StockStatusBadge(status)
       }
 
-      // Price, Cost & Inline +/- Stepper
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -459,20 +454,26 @@ private fun InventoryItemCard(
           )
         }
 
-        // Inline - / Qty / + stepper tagged with selected reason
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          FilledTonalIconButton(
+          Surface(
             onClick = onStepMinus,
             enabled = item.quantity > 0,
-            modifier = Modifier.size(48.dp).testTag("step_minus_${item.id}"),
+            shape = RoundedCornerShape(6.dp),
+            color = semantic.mutedSurface,
+            border = BorderStroke(1.dp, semantic.cardBorder),
+            modifier = Modifier.size(44.dp).testTag("step_minus_${item.id}"),
           ) {
-            Icon(
-              Icons.Rounded.Remove,
-              contentDescription = "Decrease stock by 1 (${inlineReason.label})",
-            )
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                Icons.Rounded.Remove,
+                contentDescription = "Decrease stock by 1 (${inlineReason.label})",
+                tint = if (item.quantity > 0) scheme.onSurface else scheme.onSurfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.size(18.dp),
+              )
+            }
           }
           Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 6.dp)) {
             Text(
@@ -486,45 +487,54 @@ private fun InventoryItemCard(
               color = scheme.onSurfaceVariant,
             )
           }
-          FilledIconButton(
+          Surface(
             onClick = onStepPlus,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = scheme.primary),
-            modifier = Modifier.size(48.dp).testTag("step_plus_${item.id}"),
+            shape = RoundedCornerShape(6.dp),
+            color = scheme.primary,
+            modifier = Modifier.size(44.dp).testTag("step_plus_${item.id}"),
           ) {
-            Icon(
-              Icons.Rounded.Add,
-              contentDescription = "Increase stock by 1 (${inlineReason.label})",
-            )
+            Box(contentAlignment = Alignment.Center) {
+              Icon(
+                Icons.Rounded.Add,
+                contentDescription = "Increase stock by 1 (${inlineReason.label})",
+                tint = scheme.onPrimary,
+                modifier = Modifier.size(18.dp),
+              )
+            }
           }
         }
       }
 
-      HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
+      HorizontalDivider(color = semantic.cardBorder)
 
-      // Action bar
       Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         TextButton(onClick = onRestock, modifier = Modifier.testTag("restock_btn_${item.id}")) {
-          Icon(Icons.Rounded.LocalShipping, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(Icons.Rounded.LocalShipping, contentDescription = null, modifier = Modifier.size(15.dp))
           Spacer(Modifier.width(4.dp))
           Text("Restock")
         }
         TextButton(onClick = onAdjust) {
-          Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+          Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
           Spacer(Modifier.width(4.dp))
           Text("Adjust")
         }
-        IconButton(onClick = onHistory, modifier = Modifier.size(48.dp)) {
-          Icon(Icons.Rounded.History, contentDescription = "View movement history")
+        TextButton(onClick = onPriceCalc, modifier = Modifier.testTag("price_calc_btn_${item.id}")) {
+          Icon(Icons.Rounded.Calculate, contentDescription = null, modifier = Modifier.size(15.dp))
+          Spacer(Modifier.width(4.dp))
+          Text("Price")
         }
-        IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
-          Icon(Icons.Rounded.Edit, contentDescription = "Edit item")
+        IconButton(onClick = onHistory, modifier = Modifier.size(44.dp)) {
+          Icon(Icons.Rounded.History, contentDescription = "View movement history", modifier = Modifier.size(18.dp))
         }
-        IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-          Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete item", tint = scheme.error)
+        IconButton(onClick = onEdit, modifier = Modifier.size(44.dp)) {
+          Icon(Icons.Rounded.Edit, contentDescription = "Edit item", modifier = Modifier.size(18.dp))
+        }
+        IconButton(onClick = onDelete, modifier = Modifier.size(44.dp)) {
+          Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete item", tint = scheme.error, modifier = Modifier.size(18.dp))
         }
       }
     }

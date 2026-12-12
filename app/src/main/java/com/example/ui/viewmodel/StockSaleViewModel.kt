@@ -15,6 +15,11 @@ import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.MovementReason
 import com.example.domain.model.PaymentMethod
+import com.example.domain.model.PriceRoundingRule
+import com.example.domain.model.PricingCalculator
+import com.example.domain.model.PricingCalculatorInput
+import com.example.domain.model.PricingCalculatorResult
+import com.example.domain.model.PricingMode
 import com.example.domain.model.ProfitSnapshot
 import com.example.domain.model.SnapshotPeriod
 import com.example.domain.model.StockStatus
@@ -71,6 +76,24 @@ data class SellUiState(
   val totalUnitsInCart: Int
     get() = cartLines.sumOf { it.quantity }
 }
+
+data class PricingUiState(
+  val linkedItemId: Long? = null,
+  val linkedItemName: String? = null,
+  val mode: PricingMode = PricingMode.TARGET_MARGIN,
+  val unitCostInput: String = "50.00",
+  val extraUnitCostInput: String = "",
+  val targetPercentInput: String = "35",
+  val manualSellPriceInput: String = "80.00",
+  val paymentFeePercentInput: String = "0",
+  val fixedFeeInput: String = "",
+  val includeTax: Boolean = false,
+  val roundingRule: PriceRoundingRule = PriceRoundingRule.EXACT,
+  val batchUnitsInput: String = "10",
+  val batchOverheadInput: String = "",
+  val result: PricingCalculatorResult = PricingCalculator.calculate(PricingCalculatorInput()),
+)
+
 
 class StockSaleViewModel(application: Application) : AndroidViewModel(application) {
   private val repository: StockSaleRepository
@@ -219,6 +242,38 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(5000),
       initialValue = emptyList(),
+    )
+
+  // Interactive Pricing Calculator State
+  private val _pricingInputState = MutableStateFlow(PricingUiState())
+  val pricingUiState: StateFlow<PricingUiState> =
+    combine(_pricingInputState, settings, allItems) { state, appSettings, items ->
+      val linkedItem = state.linkedItemId?.let { id -> items.firstOrNull { it.id == id } }
+      val calcInput =
+        PricingCalculatorInput(
+          mode = state.mode,
+          unitCostCents = MoneyFormat.parseCentsOrNull(state.unitCostInput) ?: 0L,
+          extraUnitCostCents = MoneyFormat.parseCentsOrNull(state.extraUnitCostInput) ?: 0L,
+          targetPercentBps = MoneyFormat.parseTaxRateBpsOrNull(state.targetPercentInput) ?: 0,
+          manualSellPriceCents = MoneyFormat.parseCentsOrNull(state.manualSellPriceInput) ?: 0L,
+          paymentFeeBps = MoneyFormat.parseTaxRateBpsOrNull(state.paymentFeePercentInput) ?: 0,
+          fixedFeeCents = MoneyFormat.parseCentsOrNull(state.fixedFeeInput) ?: 0L,
+          includeTax = state.includeTax,
+          taxRateBps = appSettings.taxRateBps,
+          taxInclusive = appSettings.taxInclusive,
+          roundingRule = state.roundingRule,
+          batchUnits = state.batchUnitsInput.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+          batchOverheadCents = MoneyFormat.parseCentsOrNull(state.batchOverheadInput) ?: 0L,
+        )
+      state.copy(
+        linkedItemId = linkedItem?.id,
+        linkedItemName = linkedItem?.name,
+        result = PricingCalculator.calculate(calcInput),
+      )
+    }.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(5000),
+      initialValue = PricingUiState(),
     )
 
   fun observeMovementsForItem(itemId: Long): Flow<List<StockMovementEntity>> =
@@ -559,6 +614,123 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun emitMessage(message: String) {
     _messages.tryEmit(message)
+  }
+
+  // Interactive Pricing Calculator Actions
+  fun setPricingMode(mode: PricingMode) {
+    _pricingInputState.update { state ->
+      val nextTarget =
+        if (mode == PricingMode.TARGET_MARKUP && state.mode == PricingMode.TARGET_MARGIN) {
+          val pct = state.result.markupPercent.coerceIn(0.0, 300.0)
+          if (pct > 0) String.format(java.util.Locale.US, "%.0f", pct) else state.targetPercentInput
+        } else if (mode == PricingMode.TARGET_MARGIN && state.mode == PricingMode.TARGET_MARKUP) {
+          val pct = state.result.grossMarginPercent.coerceIn(0.0, 95.0)
+          if (pct > 0) String.format(java.util.Locale.US, "%.0f", pct) else state.targetPercentInput
+        } else {
+          state.targetPercentInput
+        }
+      val nextManualPrice =
+        if (mode == PricingMode.FROM_PRICE) {
+          MoneyFormat.formatCentsPlain(state.result.recommendedSellPriceCents)
+        } else {
+          state.manualSellPriceInput
+        }
+      state.copy(mode = mode, targetPercentInput = nextTarget, manualSellPriceInput = nextManualPrice)
+    }
+  }
+
+  fun setPricingUnitCost(input: String) {
+    _pricingInputState.update { it.copy(unitCostInput = input) }
+  }
+
+  fun setPricingExtraCost(input: String) {
+    _pricingInputState.update { it.copy(extraUnitCostInput = input) }
+  }
+
+  fun setPricingTargetPercent(input: String) {
+    _pricingInputState.update { it.copy(targetPercentInput = input) }
+  }
+
+  fun setPricingManualSellPrice(input: String) {
+    _pricingInputState.update { it.copy(manualSellPriceInput = input) }
+  }
+
+  fun setPricingPaymentFeePercent(input: String) {
+    _pricingInputState.update { it.copy(paymentFeePercentInput = input) }
+  }
+
+  fun setPricingFixedFee(input: String) {
+    _pricingInputState.update { it.copy(fixedFeeInput = input) }
+  }
+
+  fun setPricingIncludeTax(include: Boolean) {
+    _pricingInputState.update { it.copy(includeTax = include) }
+  }
+
+  fun setPricingRoundingRule(rule: PriceRoundingRule) {
+    _pricingInputState.update { it.copy(roundingRule = rule) }
+  }
+
+  fun setPricingBatchUnits(input: String) {
+    _pricingInputState.update { it.copy(batchUnitsInput = input) }
+  }
+
+  fun setPricingBatchOverhead(input: String) {
+    _pricingInputState.update { it.copy(batchOverheadInput = input) }
+  }
+
+  fun loadItemIntoPricing(item: InventoryItemEntity) {
+    val marginPct = MoneyFormat.calculateMarginPercent(item.sellPriceCents, item.costCents)
+    val initialPercent =
+      if (item.sellPriceCents > 0L && marginPct > 0.0) {
+        String.format(java.util.Locale.US, "%.0f", marginPct.coerceIn(1.0, 90.0))
+      } else {
+        "35"
+      }
+    _pricingInputState.update {
+      it.copy(
+        linkedItemId = item.id,
+        linkedItemName = item.name,
+        unitCostInput = MoneyFormat.formatCentsPlain(item.costCents),
+        manualSellPriceInput = MoneyFormat.formatCentsPlain(item.sellPriceCents),
+        targetPercentInput = initialPercent,
+        mode = if (item.sellPriceCents > 0L) PricingMode.FROM_PRICE else PricingMode.TARGET_MARGIN,
+      )
+    }
+  }
+
+  fun unlinkPricingItem() {
+    _pricingInputState.update { it.copy(linkedItemId = null, linkedItemName = null) }
+  }
+
+  fun applyCalculatedPriceToLinkedItem() {
+    val current = pricingUiState.value
+    val itemId = current.linkedItemId ?: return
+    val newSellCents = current.result.recommendedSellPriceCents
+    val newCostCents = MoneyFormat.parseCentsOrNull(current.unitCostInput) ?: 0L
+    viewModelScope.launch {
+      val existing = allItems.value.firstOrNull { it.id == itemId }
+      if (existing == null) {
+        _messages.tryEmit("Linked item no longer exists")
+        return@launch
+      }
+      runCatching {
+        repository.updateItemDetails(
+          itemId = existing.id,
+          name = existing.name,
+          sku = existing.sku,
+          category = existing.category,
+          reorderLevel = existing.reorderLevel,
+          costCents = newCostCents,
+          sellPriceCents = newSellCents,
+          notes = existing.notes,
+        )
+      }.onSuccess {
+        _messages.tryEmit("Updated price for \"${existing.name}\"")
+      }.onFailure { err ->
+        _messages.tryEmit(err.message ?: "Failed to update item price")
+      }
+    }
   }
 
   private fun computeSnapshot(

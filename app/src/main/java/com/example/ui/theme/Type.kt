@@ -8,17 +8,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-val FrauncesFontFamily = FontFamily(
-  Font(R.font.fraunces, FontWeight.Normal),
-  Font(R.font.fraunces, FontWeight.SemiBold),
-  Font(R.font.fraunces, FontWeight.Bold),
-)
-
-val PlusJakartaSansFontFamily = FontFamily(
-  Font(R.font.plus_jakarta_sans, FontWeight.Normal),
-  Font(R.font.plus_jakarta_sans, FontWeight.Medium),
-  Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
-  Font(R.font.plus_jakarta_sans, FontWeight.Bold),
+val InterFontFamily = FontFamily(
+  Font(R.font.inter, FontWeight.Normal),
+  Font(R.font.inter, FontWeight.Medium),
+  Font(R.font.inter, FontWeight.SemiBold),
+  Font(R.font.inter, FontWeight.Bold),
 )
 
 val JetBrainsMonoFontFamily = FontFamily(
@@ -31,86 +25,87 @@ val AppTypography =
   Typography(
     displaySmall =
       TextStyle(
-        fontFamily = FrauncesFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 38.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.75).sp,
       ),
     headlineMedium =
       TextStyle(
-        fontFamily = FrauncesFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
-        letterSpacing = (-0.25).sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.4).sp,
       ),
     headlineSmall =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 21.sp,
-        lineHeight = 28.sp,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.3).sp,
       ),
     titleLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 18.sp,
-        lineHeight = 24.sp,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.25).sp,
       ),
     titleMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 15.sp,
-        lineHeight = 21.sp,
-        letterSpacing = 0.1.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.15).sp,
       ),
     titleSmall =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 13.sp,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 13.5.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.1.sp,
+        letterSpacing = (-0.1).sp,
       ),
     bodyLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 21.sp,
       ),
     bodyMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 13.5.sp,
         lineHeight = 19.sp,
       ),
     bodySmall =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
         lineHeight = 16.sp,
       ),
     labelLarge =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
         fontSize = 13.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.1.sp,
       ),
     labelMedium =
       TextStyle(
-        fontFamily = PlusJakartaSansFontFamily,
+        fontFamily = InterFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.5.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.3.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.1.sp,
       ),
     labelSmall =
       TextStyle(
@@ -118,7 +113,6 @@ val AppTypography =
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.2.sp,
       ),
   )
 
@@ -128,6 +122,7 @@ val LedgerNumberLarge =
     fontWeight = FontWeight.Bold,
     fontSize = 22.sp,
     lineHeight = 28.sp,
+    letterSpacing = (-0.4).sp,
     fontFeatureSettings = "tnum",
   )
 
@@ -135,7 +130,7 @@ val LedgerNumberMedium =
   TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.SemiBold,
-    fontSize = 15.sp,
+    fontSize = 14.5.sp,
     lineHeight = 20.sp,
     fontFeatureSettings = "tnum",
   )
@@ -144,7 +139,7 @@ val LedgerNumberSmall =
   TextStyle(
     fontFamily = JetBrainsMonoFontFamily,
     fontWeight = FontWeight.Medium,
-    fontSize = 12.sp,
+    fontSize = 11.5.sp,
     lineHeight = 16.sp,
     fontFeatureSettings = "tnum",
   )

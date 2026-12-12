@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,17 +27,9 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,6 +53,12 @@ import com.example.domain.model.MovementReason
 import com.example.domain.model.PaymentMethod
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.MovementReasonBadge
+import com.example.ui.components.ShadcnBadge
+import com.example.ui.components.ShadcnBadgeVariant
+import com.example.ui.components.ShadcnCard
+import com.example.ui.components.ShadcnFilterPill
+import com.example.ui.components.ShadcnOutlineButton
+import com.example.ui.components.ShadcnTabs
 import com.example.ui.components.icon
 import com.example.ui.theme.LedgerNumberMedium
 import com.example.ui.theme.LedgerNumberSmall
@@ -85,25 +82,14 @@ fun HistoryScreen(
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(modifier = Modifier.fillMaxSize().widthIn(max = 720.dp)) {
-      SingleChoiceSegmentedButtonRow(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-      ) {
-        SegmentedButton(
-          selected = selectedTab == 0,
-          onClick = { selectedTab = 0 },
-          shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-          modifier = Modifier.testTag("history_tab_sales"),
-        ) {
-          Text("Sales (${sales.size})")
-        }
-        SegmentedButton(
-          selected = selectedTab == 1,
-          onClick = { selectedTab = 1 },
-          shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-          modifier = Modifier.testTag("history_tab_movements"),
-        ) {
-          Text("Movements (${movements.size})")
-        }
+      Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        ShadcnTabs(
+          options = listOf(0, 1),
+          selected = selectedTab,
+          onSelect = { selectedTab = it },
+          labelOf = { if (it == 0) "Sales (${sales.size})" else "Movements (${movements.size})" },
+          tagPrefix = "history_tab",
+        )
       }
 
       if (selectedTab == 0) {
@@ -132,7 +118,6 @@ fun HistoryScreen(
           }
         }
       } else {
-        // Movements filter strip
         Row(
           modifier =
             Modifier.fillMaxWidth()
@@ -140,18 +125,18 @@ fun HistoryScreen(
               .padding(horizontal = 16.dp, vertical = 4.dp),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          FilterChip(
+          ShadcnFilterPill(
             selected = movementReasonFilter == null,
             onClick = { onMovementReasonFilterSelect(null) },
-            label = { Text("All") },
+            label = "All",
           )
           MovementReason.entries.forEach { reason ->
-            FilterChip(
+            ShadcnFilterPill(
               selected = movementReasonFilter == reason,
               onClick = {
                 onMovementReasonFilterSelect(if (movementReasonFilter == reason) null else reason)
               },
-              label = { Text(reason.label) },
+              label = reason.label,
             )
           }
         }
@@ -183,7 +168,9 @@ fun HistoryScreen(
   voidTarget?.let { target ->
     AlertDialog(
       onDismissRequest = { voidTarget = null },
-      title = { Text("Void & Refund ${target.sale.saleNumber}?") },
+      shape = RoundedCornerShape(10.dp),
+      containerColor = scheme.surfaceContainerLowest,
+      title = { Text("Void & Refund ${target.sale.saleNumber}?", style = MaterialTheme.typography.titleLarge) },
       text = {
         Text(
           "This marks the sale as voided, excludes it from revenue and profit totals, and restores ${target.lineItems.sumOf { it.quantity }} units back to inventory."
@@ -223,51 +210,33 @@ private fun SaleHistoryCard(
   val profitCents = sale.totalCents - sale.totalCostCents
   val marginPct = MoneyFormat.calculateMarginPercent(sale.totalCents, sale.totalCostCents)
 
-  Card(
-    modifier =
-      Modifier.fillMaxWidth()
-        .clickable { expanded = !expanded }
-        .testTag("sale_card_${sale.id}"),
-    shape = MaterialTheme.shapes.large,
-    colors =
-      CardDefaults.cardColors(
-        containerColor =
-          if (sale.isVoided) scheme.surfaceContainerLow
-          else scheme.surfaceContainerLowest
-      ),
+  ShadcnCard(
+    modifier = Modifier.testTag("sale_card_${sale.id}"),
+    containerColor = if (sale.isVoided) semantic.mutedSurface else scheme.surfaceContainerLowest,
+    contentPadding = 14.dp,
+    onClick = { expanded = !expanded },
   ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
               text = sale.saleNumber,
               style = LedgerNumberMedium,
               textDecoration = if (sale.isVoided) TextDecoration.LineThrough else TextDecoration.None,
             )
-            Surface(
-              shape = RoundedCornerShape(6.dp),
-              color = if (sale.isVoided) semantic.outOfStockContainer else scheme.surfaceContainer,
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
+            ShadcnBadge(
+              text = if (sale.isVoided) "VOIDED" else method.label,
+              variant = if (sale.isVoided) ShadcnBadgeVariant.DESTRUCTIVE else ShadcnBadgeVariant.SECONDARY,
+              leadingIcon =
                 if (!sale.isVoided) {
-                  Icon(method.icon(), contentDescription = null, modifier = Modifier.size(12.dp))
-                }
-                Text(
-                  text = if (sale.isVoided) "VOIDED" else method.label,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = if (sale.isVoided) semantic.outOfStock else scheme.onSurfaceVariant,
-                )
-              }
-            }
+                  { Icon(method.icon(), contentDescription = null, modifier = Modifier.size(11.dp)) }
+                } else null,
+            )
           }
           Text(
             text = MoneyFormat.formatTimestamp(sale.createdAt),
@@ -302,7 +271,7 @@ private fun SaleHistoryCard(
 
       AnimatedVisibility(visible = expanded) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.7f))
+          HorizontalDivider(color = semantic.cardBorder)
 
           saleWithLines.lineItems.forEach { line ->
             val lineProfit = line.lineTotalCents - line.lineCostCents
@@ -339,7 +308,7 @@ private fun SaleHistoryCard(
               Text(
                 text = MoneyFormat.formatCents(-sale.discountCents, currency),
                 style = LedgerNumberSmall,
-                color = scheme.secondary,
+                color = semantic.lowStock,
               )
             }
           }
@@ -365,12 +334,12 @@ private fun SaleHistoryCard(
           }
 
           if (!sale.isVoided) {
-            OutlinedButton(
+            ShadcnOutlineButton(
               onClick = onRequestVoid,
-              colors = ButtonDefaults.outlinedButtonColors(contentColor = scheme.error),
+              isDestructive = true,
               modifier = Modifier.fillMaxWidth().testTag("void_sale_${sale.id}"),
             ) {
-              Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
+              Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(15.dp))
               Spacer(Modifier.width(6.dp))
               Text("Void / Refund & Restore Stock")
             }
@@ -396,13 +365,9 @@ private fun MovementHistoryCard(
   val semantic = LocalSemanticColors.current
   val reason = MovementReason.fromCode(movement.reason)
 
-  Card(
-    modifier = Modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.medium,
-    colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLowest),
-  ) {
+  ShadcnCard(contentPadding = 12.dp) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
     ) {
