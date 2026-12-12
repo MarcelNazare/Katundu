@@ -22,26 +22,33 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  val releaseKeystoreFile = rootProject.file("my-upload-key.jks")
+  val customKeystorePath = System.getenv("KEYSTORE_PATH")
+    ?: System.getenv("KEYSTORE_FILE")
+    ?: (findProperty("RELEASE_KEYSTORE_PATH") as? String)
+  val releaseKeystoreFile = customKeystorePath?.let { file(it) }
+    ?: rootProject.file("my-upload-key.jks")
   val hasReleaseSigning = releaseKeystoreFile.exists()
 
   signingConfigs {
     if (hasReleaseSigning) {
       create("release") {
         storeFile = releaseKeystoreFile
-        storePassword = System.getenv("SIGNING_STORE_PASSWORD")
-          ?: System.getenv("STORE_PASSWORD")
+        storePassword = System.getenv("STORE_PASSWORD")
+          ?: System.getenv("SIGNING_STORE_PASSWORD")
+          ?: (findProperty("RELEASE_STORE_PASSWORD") as? String)
           ?: ""
-        keyAlias = System.getenv("SIGNING_KEY_ALIAS")
-          ?: System.getenv("KEY_ALIAS")
-          ?: ""
-        keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
-          ?: System.getenv("KEY_PASSWORD")
+        keyAlias = System.getenv("KEY_ALIAS")
+          ?: System.getenv("SIGNING_KEY_ALIAS")
+          ?: (findProperty("RELEASE_KEY_ALIAS") as? String)
+          ?: "upload"
+        keyPassword = System.getenv("KEY_PASSWORD")
+          ?: System.getenv("SIGNING_KEY_PASSWORD")
+          ?: (findProperty("RELEASE_KEY_PASSWORD") as? String)
           ?: ""
       }
     }
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
+      storeFile = rootProject.file("debug.keystore")
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
