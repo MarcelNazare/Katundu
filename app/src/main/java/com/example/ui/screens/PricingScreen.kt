@@ -64,6 +64,9 @@ import com.example.data.local.InventoryItemEntity
 import com.example.domain.model.AppSettings
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.PriceRoundingRule
+import com.example.domain.model.PricingCalculator
+import com.example.domain.model.PricingCalculatorInput
+import com.example.domain.model.PricingCalculatorResult
 import com.example.domain.model.PricingMode
 import com.example.ui.components.AddEditItemDialog
 import com.example.ui.components.ShadcnBadge
@@ -344,6 +347,21 @@ fun PricingScreen(
               }
             }
           }
+        }
+      }
+
+      // Price Sensitivity Comparison (-10% / Selected / +10%)
+      if (res.recommendedSellPriceCents > 0L) {
+        item {
+          PriceSensitivityCard(
+            uiState = uiState,
+            settings = settings,
+            currentResult = res,
+            onSelectScenarioPrice = { scenarioCents ->
+              onModeSelect(PricingMode.FROM_PRICE)
+              onManualSellPriceChange(MoneyFormat.formatCentsPlain(scenarioCents))
+            },
+          )
         }
       }
 
@@ -781,5 +799,171 @@ private fun BatchRow(
   Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
     Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(value, style = LedgerNumberMedium, color = valueColor)
+  }
+}
+
+@Composable
+private fun PriceSensitivityCard(
+  uiState: PricingUiState,
+  settings: AppSettings,
+  currentResult: PricingCalculatorResult,
+  onSelectScenarioPrice: (Long) -> Unit,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  val currency = settings.currency
+  val basePrice = currentResult.recommendedSellPriceCents
+  val unitCost = MoneyFormat.parseCentsOrNull(uiState.unitCostInput) ?: 0L
+  val extraCost = MoneyFormat.parseCentsOrNull(uiState.extraUnitCostInput) ?: 0L
+  val feeBps = MoneyFormat.parseTaxRateBpsOrNull(uiState.paymentFeePercentInput) ?: 0
+  val fixedFee = MoneyFormat.parseCentsOrNull(uiState.fixedFeeInput) ?: 0L
+
+  val lowPrice = (basePrice * 90L + 50L) / 100L
+  val highPrice = (basePrice * 110L + 50L) / 100L
+
+  val lowResult =
+    PricingCalculator.calculate(
+      PricingCalculatorInput(
+        mode = PricingMode.FROM_PRICE,
+        unitCostCents = unitCost,
+        extraUnitCostCents = extraCost,
+        manualSellPriceCents = lowPrice,
+        paymentFeeBps = feeBps,
+        fixedFeeCents = fixedFee,
+        includeTax = uiState.includeTax,
+        taxRateBps = settings.taxRateBps,
+        taxInclusive = settings.taxInclusive,
+      )
+    )
+  val highResult =
+    PricingCalculator.calculate(
+      PricingCalculatorInput(
+        mode = PricingMode.FROM_PRICE,
+        unitCostCents = unitCost,
+        extraUnitCostCents = extraCost,
+        manualSellPriceCents = highPrice,
+        paymentFeeBps = feeBps,
+        fixedFeeCents = fixedFee,
+        includeTax = uiState.includeTax,
+        taxRateBps = settings.taxRateBps,
+        taxInclusive = settings.taxInclusive,
+      )
+    )
+
+  ShadcnCard(containerColor = scheme.surfaceContainerLowest) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column {
+          Text("Price Sensitivity", style = MaterialTheme.typography.titleMedium)
+          Text(
+            text = "Compare −10% and +10% unit profit & margin (tap to switch)",
+            style = MaterialTheme.typography.bodySmall,
+            color = scheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SensitivityTile(
+          tag = "−10%",
+          result = lowResult,
+          currency = currency,
+          highlighted = false,
+          onClick = { onSelectScenarioPrice(lowResult.recommendedSellPriceCents) },
+          modifier = Modifier.weight(1f).testTag("sensitivity_minus_10"),
+        )
+        SensitivityTile(
+          tag = "Selected",
+          result = currentResult,
+          currency = currency,
+          highlighted = true,
+          onClick = null,
+          modifier = Modifier.weight(1f).testTag("sensitivity_selected"),
+        )
+        SensitivityTile(
+          tag = "+10%",
+          result = highResult,
+          currency = currency,
+          highlighted = false,
+          onClick = { onSelectScenarioPrice(highResult.recommendedSellPriceCents) },
+          modifier = Modifier.weight(1f).testTag("sensitivity_plus_10"),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun SensitivityTile(
+  tag: String,
+  result: PricingCalculatorResult,
+  currency: com.example.domain.model.CurrencyOption,
+  highlighted: Boolean,
+  onClick: (() -> Unit)?,
+  modifier: Modifier = Modifier,
+) {
+  val scheme = MaterialTheme.colorScheme
+  val semantic = LocalSemanticColors.current
+  val bg = if (highlighted) scheme.surfaceContainerLowest else semantic.mutedSurface
+  val border = if (highlighted) scheme.primary else semantic.cardBorder
+  val profitColor = if (result.profitPerUnitCents >= 0L) semantic.profit else scheme.error
+
+  val content: @Composable () -> Unit = {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(10.dp),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+      Text(
+        text = tag,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
+        color = if (highlighted) scheme.primary else scheme.onSurfaceVariant,
+      )
+      Text(
+        text = MoneyFormat.formatCents(result.recommendedSellPriceCents, currency),
+        style = LedgerNumberSmall,
+        fontWeight = FontWeight.SemiBold,
+        color = scheme.onSurface,
+        maxLines = 1,
+      )
+      HorizontalDivider(color = semantic.cardBorder)
+      Text(
+        text = MoneyFormat.formatCents(result.profitPerUnitCents, currency, showPositiveSign = true),
+        style = LedgerNumberSmall,
+        color = profitColor,
+        maxLines = 1,
+      )
+      Text(
+        text = "${MoneyFormat.formatPercent(result.grossMarginPercent)} margin",
+        style = MaterialTheme.typography.labelSmall,
+        color = scheme.onSurfaceVariant,
+        maxLines = 1,
+      )
+    }
+  }
+
+  if (onClick != null) {
+    Surface(
+      onClick = onClick,
+      modifier = modifier,
+      shape = RoundedCornerShape(8.dp),
+      color = bg,
+      border = BorderStroke(1.dp, border),
+    ) {
+      content()
+    }
+  } else {
+    Surface(
+      modifier = modifier,
+      shape = RoundedCornerShape(8.dp),
+      color = bg,
+      border = BorderStroke(1.5.dp, border),
+    ) {
+      content()
+    }
   }
 }

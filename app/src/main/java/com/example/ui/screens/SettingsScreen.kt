@@ -16,17 +16,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,10 +46,12 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MoneyFormat
+import com.example.domain.model.ThemePreference
 import com.example.ui.components.ShadcnCard
 import com.example.ui.components.ShadcnFilterPill
 import com.example.ui.components.ShadcnOutlineButton
 import com.example.ui.components.ShadcnPrimaryButton
+import com.example.ui.components.ShadcnTabs
 import com.example.ui.theme.LocalSemanticColors
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -53,17 +61,22 @@ fun SettingsScreen(
   onSelectCurrency: (CurrencyOption) -> Unit,
   onUpdateTaxSettings: (showTax: Boolean, rateBps: Int, inclusive: Boolean) -> Unit,
   onUpdateDynamicColor: (Boolean) -> Unit,
+  onSelectThemePreference: (ThemePreference) -> Unit,
   onExportJsonBackup: () -> Unit,
   onImportJsonBackup: () -> Unit,
   onExportInventoryCsv: () -> Unit,
   onExportSalesCsv: () -> Unit,
   onExportMovementsCsv: () -> Unit,
   onImportInventoryCsv: () -> Unit,
+  onLoadSampleCatalog: () -> Unit,
+  onClearAllData: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   var taxRateText by remember(settings.taxRateBps) {
     mutableStateOf((settings.taxRateBps / 100.0).let { if (settings.taxRateBps % 100 == 0) "${settings.taxRateBps / 100}" else "$it" })
   }
+  var showClearConfirm by remember { mutableStateOf(false) }
+
   val scheme = MaterialTheme.colorScheme
   val semantic = LocalSemanticColors.current
 
@@ -173,23 +186,35 @@ fun SettingsScreen(
 
       item {
         ShadcnCard {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(modifier = Modifier.weight(1f)) {
-              Text("Dynamic Wallpaper Colors", style = MaterialTheme.typography.titleMedium)
-              Text(
-                text = "Use Android 12+ system palette instead of the Shadcn Zinc palette.",
-                style = MaterialTheme.typography.bodySmall,
-                color = scheme.onSurfaceVariant,
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Appearance", style = MaterialTheme.typography.titleMedium)
+            ShadcnTabs(
+              options = ThemePreference.entries,
+              selected = settings.themePreference,
+              onSelect = onSelectThemePreference,
+              labelOf = { it.label },
+              tagPrefix = "theme_pref",
+            )
+            HorizontalDivider(color = semantic.cardBorder)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text("Dynamic Wallpaper Colors", style = MaterialTheme.typography.titleSmall)
+                Text(
+                  text = "Use Android 12+ system palette instead of the Shadcn Zinc palette.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = scheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = settings.useDynamicColor,
+                onCheckedChange = onUpdateDynamicColor,
+                modifier = Modifier.testTag("dynamic_color_switch"),
               )
             }
-            Switch(
-              checked = settings.useDynamicColor,
-              onCheckedChange = onUpdateDynamicColor,
-            )
           }
         }
       }
@@ -255,7 +280,66 @@ fun SettingsScreen(
         }
       }
 
+      item {
+        ShadcnCard {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Data Management", style = MaterialTheme.typography.titleMedium)
+            Text(
+              text = "Load an example catalog on an empty store to explore Katundu, or wipe local records cleanly.",
+              style = MaterialTheme.typography.bodySmall,
+              color = scheme.onSurfaceVariant,
+            )
+            ShadcnOutlineButton(
+              onClick = onLoadSampleCatalog,
+              modifier = Modifier.fillMaxWidth().testTag("settings_load_sample_button"),
+            ) {
+              Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Load Sample Catalog & Sales")
+            }
+            ShadcnOutlineButton(
+              onClick = { showClearConfirm = true },
+              isDestructive = true,
+              modifier = Modifier.fillMaxWidth().testTag("settings_clear_all_button"),
+            ) {
+              Icon(Icons.Rounded.DeleteForever, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Reset All Local Data")
+            }
+          }
+        }
+      }
+
       item { Spacer(Modifier.height(16.dp)) }
     }
+  }
+
+  if (showClearConfirm) {
+    AlertDialog(
+      onDismissRequest = { showClearConfirm = false },
+      shape = RoundedCornerShape(10.dp),
+      containerColor = scheme.surfaceContainerLowest,
+      title = { Text("Reset all local data?", style = MaterialTheme.typography.titleLarge) },
+      text = {
+        Text(
+          "This permanently deletes all inventory items, sales history, and stock movements from this device. Export a JSON backup first if you want to keep a copy."
+        )
+      },
+      confirmButton = {
+        TextButton(
+          colors = ButtonDefaults.textButtonColors(contentColor = scheme.error),
+          modifier = Modifier.testTag("confirm_clear_all_button"),
+          onClick = {
+            onClearAllData()
+            showClearConfirm = false
+          },
+        ) {
+          Text("Delete Everything")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
+      },
+    )
   }
 }

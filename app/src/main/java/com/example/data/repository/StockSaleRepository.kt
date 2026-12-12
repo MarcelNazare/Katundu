@@ -13,6 +13,7 @@ import com.example.domain.model.CartLine
 import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MovementReason
 import com.example.domain.model.PaymentMethod
+import com.example.domain.model.ThemePreference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
@@ -174,6 +175,114 @@ class StockSaleRepository(
 
   suspend fun updateDynamicColor(enabled: Boolean) {
     settingsStore.updateDynamicColor(enabled)
+  }
+
+  suspend fun updateThemePreference(preference: ThemePreference) {
+    settingsStore.updateThemePreference(preference)
+  }
+
+  suspend fun clearAllData() {
+    txDao.clearAllData(inventoryDao = inventoryDao, saleDao = saleDao, movementDao = movementDao)
+  }
+
+  suspend fun loadSampleCatalog() {
+    val existing = inventoryDao.getAllItemsOnce()
+    if (existing.isNotEmpty()) {
+      throw IllegalStateException("Clear existing stock first before loading sample items.")
+    }
+    val idCoffee =
+      addItem(
+        name = "Arabica Coffee Beans 250g",
+        sku = "COF-250",
+        category = "Beverages",
+        initialQuantity = 18,
+        reorderLevel = 5,
+        costCents = 8500L,
+        sellPriceCents = 14500L,
+        notes = "Medium roast whole bean",
+      )
+    val idHoney =
+      addItem(
+        name = "Wildflower Honey 500g",
+        sku = "HNY-500",
+        category = "Pantry",
+        initialQuantity = 4,
+        reorderLevel = 5,
+        costCents = 7000L,
+        sellPriceCents = 12000L,
+        notes = "Glass jar",
+      )
+    val idTote =
+      addItem(
+        name = "Heavy Canvas Tote",
+        sku = "BAG-01",
+        category = "Accessories",
+        initialQuantity = 12,
+        reorderLevel = 4,
+        costCents = 4500L,
+        sellPriceCents = 9500L,
+        notes = "Natural cotton",
+      )
+    addItem(
+      name = "Ceramic Pour-Over Dripper",
+      sku = "DRP-02",
+      category = "Accessories",
+      initialQuantity = 0,
+      reorderLevel = 3,
+      costCents = 11000L,
+      sellPriceCents = 19500L,
+      notes = "Out of stock sample",
+    )
+
+    // Record two realistic sample sales so Overview trends and History populate immediately
+    val coffeeItem = inventoryDao.getItemById(idCoffee)!!
+    val honeyItem = inventoryDao.getItemById(idHoney)!!
+    val toteItem = inventoryDao.getItemById(idTote)!!
+
+    recordSale(
+      lines =
+        listOf(
+          CartLine(
+            itemId = coffeeItem.id,
+            itemName = coffeeItem.name,
+            itemSku = coffeeItem.sku,
+            unitSellPriceCents = coffeeItem.sellPriceCents,
+            unitCostCents = coffeeItem.costCents,
+            availableQuantity = coffeeItem.quantity,
+            quantity = 3,
+          ),
+          CartLine(
+            itemId = toteItem.id,
+            itemName = toteItem.name,
+            itemSku = toteItem.sku,
+            unitSellPriceCents = toteItem.sellPriceCents,
+            unitCostCents = toteItem.costCents,
+            availableQuantity = toteItem.quantity,
+            quantity = 1,
+          ),
+        ),
+      discountCents = 0L,
+      paymentMethod = PaymentMethod.MOBILE_MONEY,
+      note = "Morning market order",
+    )
+
+    recordSale(
+      lines =
+        listOf(
+          CartLine(
+            itemId = honeyItem.id,
+            itemName = honeyItem.name,
+            itemSku = honeyItem.sku,
+            unitSellPriceCents = honeyItem.sellPriceCents,
+            unitCostCents = honeyItem.costCents,
+            availableQuantity = honeyItem.quantity,
+            quantity = 1,
+          )
+        ),
+      discountCents = 500L,
+      paymentMethod = PaymentMethod.CASH,
+      note = "Repeat customer",
+    )
   }
 
   suspend fun exportJsonBackup(): String {

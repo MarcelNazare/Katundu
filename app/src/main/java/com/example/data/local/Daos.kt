@@ -370,4 +370,16 @@ interface StockTransactionDao {
       movementDao.insertMovements(movements)
     }
   }
+
+  @Transaction
+  suspend fun clearAllData(
+    inventoryDao: InventoryDao,
+    saleDao: SaleDao,
+    movementDao: MovementDao,
+  ) {
+    movementDao.deleteAllMovements()
+    saleDao.deleteAllSaleLines()
+    saleDao.deleteAllSales()
+    inventoryDao.deleteAllItems()
+  }
 }

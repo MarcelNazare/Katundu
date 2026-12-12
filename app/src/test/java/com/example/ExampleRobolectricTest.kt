@@ -160,4 +160,26 @@ class ExampleRobolectricTest {
     assertEquals(1550L, item.costCents)
     assertEquals(3000L, item.sellPriceCents)
   }
+
+  @Test
+  fun `loadSampleCatalog seeds items and sales only on empty store, and clearAllData wipes cleanly`() = runTest {
+    repository.loadSampleCatalog()
+
+    val seededItems = repository.allItems.first()
+    val seededSales = repository.allSales.first()
+    val seededMovements = repository.allMovements.first()
+    assertEquals(4, seededItems.size)
+    assertEquals(2, seededSales.size)
+    assertTrue(seededMovements.isNotEmpty())
+
+    // Calling loadSampleCatalog again when inventory is non-empty should fail gracefully
+    val secondLoad = runCatching { repository.loadSampleCatalog() }
+    assertTrue(secondLoad.isFailure)
+
+    // Clear all local data wipes items, sales, and movements
+    repository.clearAllData()
+    assertEquals(0, repository.allItems.first().size)
+    assertEquals(0, repository.allSales.first().size)
+    assertEquals(0, repository.allMovements.first().size)
+  }
 }

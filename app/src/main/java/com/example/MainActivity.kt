@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.domain.model.ThemePreference
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.InventoryScreen
@@ -156,8 +158,11 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
   val settings by viewModel.settings.collectAsStateWithLifecycle()
   val inventoryUiState by viewModel.inventoryUiState.collectAsStateWithLifecycle()
   val allItems by viewModel.allItems.collectAsStateWithLifecycle()
-  val allSales by viewModel.allSales.collectAsStateWithLifecycle()
+  val filteredSales by viewModel.filteredSales.collectAsStateWithLifecycle()
   val filteredMovements by viewModel.filteredMovements.collectAsStateWithLifecycle()
+  val historySearchQuery by viewModel.historySearchQuery.collectAsStateWithLifecycle()
+  val historyPaymentFilter by viewModel.historyPaymentFilter.collectAsStateWithLifecycle()
+  val historyShowVoided by viewModel.historyShowVoided.collectAsStateWithLifecycle()
   val movementReasonFilter by viewModel.movementReasonFilter.collectAsStateWithLifecycle()
   val snapshot by viewModel.profitSnapshot.collectAsStateWithLifecycle()
   val alertItems by viewModel.alertItems.collectAsStateWithLifecycle()
@@ -273,7 +278,14 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
     }
   }
 
-  StockSaleTheme(dynamicColor = settings.useDynamicColor) {
+  val darkTheme =
+    when (settings.themePreference) {
+      ThemePreference.SYSTEM -> isSystemInDarkTheme()
+      ThemePreference.LIGHT -> false
+      ThemePreference.DARK -> true
+    }
+
+  StockSaleTheme(darkTheme = darkTheme, dynamicColor = settings.useDynamicColor) {
     val semantic = LocalSemanticColors.current
     val scheme = MaterialTheme.colorScheme
 
@@ -431,9 +443,13 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 settings = settings,
                 onSelectPeriod = viewModel::setSnapshotPeriod,
                 onSelectGranularity = viewModel::setTrendGranularity,
-                onNavigateToInventory = { navigateTab(Routes.INVENTORY) },
+                onNavigateToInventoryWithStatus = { status ->
+                  viewModel.setInventoryStatus(status)
+                  navigateTab(Routes.INVENTORY)
+                },
                 onNavigateToSell = { navigateTab(Routes.SELL) },
                 onNavigateToPricing = { navigateTab(Routes.PRICING) },
+                onLoadSampleCatalog = viewModel::loadSampleCatalog,
                 onRestockItem = viewModel::restockItem,
               )
             }
@@ -446,6 +462,7 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 onSearchChange = viewModel::setInventorySearch,
                 onCategorySelect = viewModel::setInventoryCategory,
                 onStatusSelect = viewModel::setInventoryStatus,
+                onSortSelect = viewModel::setInventorySort,
                 onAddItem = viewModel::addItem,
                 onUpdateItem = viewModel::updateItem,
                 onDeleteItem = viewModel::deleteItem,
@@ -454,6 +471,10 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 onOpenPricingForItem = { item ->
                   viewModel.loadItemIntoPricing(item)
                   navigateTab(Routes.PRICING)
+                },
+                onQuickSellItem = { item ->
+                  viewModel.addItemToCart(item)
+                  navigateTab(Routes.SELL)
                 },
               )
             }
@@ -467,8 +488,10 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 onAddItem = viewModel::addItemToCart,
                 onIncrementLine = viewModel::incrementCartLine,
                 onDecrementLine = viewModel::decrementCartLine,
+                onSetLineQuantity = viewModel::setCartLineQuantity,
                 onClearCart = viewModel::clearCart,
                 onDiscountChange = viewModel::setSellDiscountInput,
+                onCashTenderedChange = viewModel::setSellCashTenderedInput,
                 onPaymentMethodSelect = viewModel::setSellPaymentMethod,
                 onNoteChange = viewModel::setSellNote,
                 onCompleteSale = viewModel::completeSale,
@@ -502,10 +525,16 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
 
             composable(Routes.HISTORY) {
               HistoryScreen(
-                sales = allSales,
+                sales = filteredSales,
                 movements = filteredMovements,
+                searchQuery = historySearchQuery,
+                paymentFilter = historyPaymentFilter,
+                showVoided = historyShowVoided,
                 movementReasonFilter = movementReasonFilter,
                 settings = settings,
+                onSearchQueryChange = viewModel::setHistorySearchQuery,
+                onPaymentFilterSelect = viewModel::setHistoryPaymentFilter,
+                onShowVoidedChange = viewModel::setHistoryShowVoided,
                 onMovementReasonFilterSelect = viewModel::setMovementReasonFilter,
                 onVoidSale = viewModel::voidSale,
               )
@@ -518,12 +547,15 @@ fun StockSaleApp(viewModel: StockSaleViewModel = viewModel()) {
                 onSelectCurrency = viewModel::updateCurrency,
                 onUpdateTaxSettings = viewModel::updateTaxSettings,
                 onUpdateDynamicColor = viewModel::updateDynamicColor,
-                onExportJsonBackup = { exportJsonLauncher.launch("stock_sale_backup_$dateTag.json") },
+                onSelectThemePreference = viewModel::updateThemePreference,
+                onExportJsonBackup = { exportJsonLauncher.launch("katundu_backup_$dateTag.json") },
                 onImportJsonBackup = { importJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                onExportInventoryCsv = { exportInventoryCsvLauncher.launch("stock_items_$dateTag.csv") },
-                onExportSalesCsv = { exportSalesCsvLauncher.launch("stock_sales_$dateTag.csv") },
-                onExportMovementsCsv = { exportMovementsCsvLauncher.launch("stock_movements_$dateTag.csv") },
+                onExportInventoryCsv = { exportInventoryCsvLauncher.launch("katundu_items_$dateTag.csv") },
+                onExportSalesCsv = { exportSalesCsvLauncher.launch("katundu_sales_$dateTag.csv") },
+                onExportMovementsCsv = { exportMovementsCsvLauncher.launch("katundu_movements_$dateTag.csv") },
                 onImportInventoryCsv = { importInventoryCsvLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")) },
+                onLoadSampleCatalog = viewModel::loadSampleCatalog,
+                onClearAllData = viewModel::clearAllData,
               )
             }
           }

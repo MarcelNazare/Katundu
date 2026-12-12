@@ -20,16 +20,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -68,8 +72,14 @@ import com.example.ui.theme.LocalSemanticColors
 fun HistoryScreen(
   sales: List<SaleWithLineItems>,
   movements: List<StockMovementEntity>,
+  searchQuery: String,
+  paymentFilter: PaymentMethod?,
+  showVoided: Boolean,
   movementReasonFilter: MovementReason?,
   settings: AppSettings,
+  onSearchQueryChange: (String) -> Unit,
+  onPaymentFilterSelect: (PaymentMethod?) -> Unit,
+  onShowVoidedChange: (Boolean) -> Unit,
   onMovementReasonFilterSelect: (MovementReason?) -> Unit,
   onVoidSale: (Long) -> Unit,
   modifier: Modifier = Modifier,
@@ -82,7 +92,10 @@ fun HistoryScreen(
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(modifier = Modifier.fillMaxSize().widthIn(max = 720.dp)) {
-      Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
         ShadcnTabs(
           options = listOf(0, 1),
           selected = selectedTab,
@@ -90,15 +103,82 @@ fun HistoryScreen(
           labelOf = { if (it == 0) "Sales (${sales.size})" else "Movements (${movements.size})" },
           tagPrefix = "history_tab",
         )
+
+        OutlinedTextField(
+          value = searchQuery,
+          onValueChange = onSearchQueryChange,
+          placeholder = {
+            Text(
+              if (selectedTab == 0) "Search sale #, item, SKU, or note…"
+              else "Search item name or movement note…",
+            )
+          },
+          leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+          trailingIcon = {
+            if (searchQuery.isNotEmpty()) {
+              IconButton(onClick = { onSearchQueryChange("") }) {
+                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+              }
+            }
+          },
+          singleLine = true,
+          shape = MaterialTheme.shapes.medium,
+          modifier = Modifier.fillMaxWidth().testTag("history_search_input"),
+        )
       }
 
       if (selectedTab == 0) {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .horizontalScroll(rememberScrollState())
+              .padding(horizontal = 16.dp, vertical = 2.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          ShadcnFilterPill(
+            selected = paymentFilter == null,
+            onClick = { onPaymentFilterSelect(null) },
+            label = "All Methods",
+            modifier = Modifier.testTag("history_payment_all"),
+          )
+          PaymentMethod.entries.forEach { method ->
+            ShadcnFilterPill(
+              selected = paymentFilter == method,
+              onClick = {
+                onPaymentFilterSelect(if (paymentFilter == method) null else method)
+              },
+              label = method.label,
+              leadingIcon = { Icon(method.icon(), contentDescription = null, modifier = Modifier.size(13.dp)) },
+              modifier = Modifier.testTag("history_payment_${method.code}"),
+            )
+          }
+          ShadcnFilterPill(
+            selected = showVoided,
+            onClick = { onShowVoidedChange(!showVoided) },
+            label = if (showVoided) "Showing Voided" else "Hiding Voided",
+            modifier = Modifier.testTag("history_show_voided_pill"),
+          )
+        }
+
         if (sales.isEmpty()) {
+          val hasFilters = searchQuery.isNotBlank() || paymentFilter != null || !showVoided
           Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             EmptyStateCard(
               icon = Icons.Rounded.ReceiptLong,
-              title = "No sales recorded yet",
-              subtitle = "Completed sales appear here with locked unit cost, profit margin, and one-tap void/refund support.",
+              title = if (hasFilters) "No matching sales" else "No sales recorded yet",
+              subtitle =
+                if (hasFilters) "Try clearing your search or payment filters to see more recorded sales."
+                else "Completed sales appear here with locked unit cost, profit margin, and one-tap void/refund support.",
+              actionLabel = if (hasFilters) "Clear Filters" else null,
+              onAction =
+                if (hasFilters) {
+                  {
+                    onSearchQueryChange("")
+                    onPaymentFilterSelect(null)
+                    onShowVoidedChange(true)
+                  }
+                } else null,
+              actionTestTag = "history_clear_sales_filters_button",
             )
           }
         } else {
@@ -122,7 +202,7 @@ fun HistoryScreen(
           modifier =
             Modifier.fillMaxWidth()
               .horizontalScroll(rememberScrollState())
-              .padding(horizontal = 16.dp, vertical = 4.dp),
+              .padding(horizontal = 16.dp, vertical = 2.dp),
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           ShadcnFilterPill(
@@ -142,11 +222,23 @@ fun HistoryScreen(
         }
 
         if (movements.isEmpty()) {
+          val hasFilters = searchQuery.isNotBlank() || movementReasonFilter != null
           Box(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             EmptyStateCard(
               icon = Icons.Rounded.History,
-              title = "No stock movements",
-              subtitle = "Every purchase, sale, adjustment, return, and damage entry is logged here automatically.",
+              title = if (hasFilters) "No matching movements" else "No stock movements",
+              subtitle =
+                if (hasFilters) "Try clearing your search or movement reason filter."
+                else "Every purchase, sale, adjustment, return, and damage entry is logged here automatically.",
+              actionLabel = if (hasFilters) "Clear Filters" else null,
+              onAction =
+                if (hasFilters) {
+                  {
+                    onSearchQueryChange("")
+                    onMovementReasonFilterSelect(null)
+                  }
+                } else null,
+              actionTestTag = "history_clear_movements_filters_button",
             )
           }
         } else {
