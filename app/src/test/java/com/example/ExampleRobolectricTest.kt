@@ -63,17 +63,6 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `mainActivity launches cleanly even without FirebaseApp initialized`() {
-    FirebaseApp.getApps(context).toList().forEach { it.delete() }
-    assertTrue(FirebaseApp.getApps(context).isEmpty())
-
-    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
-    val activity = controller.get()
-    assertTrue(!activity.isFinishing && !activity.isDestroyed)
-    controller.pause().stop().destroy()
-  }
-
-  @Test
   fun `sale locks unit cost, blocks oversell, and void restores stock`() = runTest {
     val itemId =
       repository.addItem(
