@@ -46,7 +46,7 @@ jobs:
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
+              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
             else
               keytool -genkey -v -keystore debug.keystore \
                 -storepass android -alias androiddebugkey -keypass android \
@@ -57,13 +57,13 @@ jobs:
 
       - name: Decode release keystore
         env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 || secrets.SIGNING_KEY_BASE64 }}
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEY_BASE64 || secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > my-upload-key.jks
+            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > my-upload-key.jks
             echo "Release keystore decoded successfully."
           else
-            echo "Notice: No keystore secret provided. Release build will proceed without custom keystore."
+            echo "Notice: No keystore secret provided. Release build will fall back to debug keystore."
           fi
 
       - name: Cache Robolectric SDKs
@@ -97,9 +97,9 @@ jobs:
 
       - name: Build release
         env:
-          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD || secrets.STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS || secrets.KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD || secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS || secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.SIGNING_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace
 
       - name: Remove release keystore

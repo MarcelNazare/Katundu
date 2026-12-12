@@ -20,4 +20,5 @@ debug.keystore
 *.keystore
 !debug.keystore.base64
 
-my-upload-key.jks
+#my-upload-key.jks
+#key_base64.txt
