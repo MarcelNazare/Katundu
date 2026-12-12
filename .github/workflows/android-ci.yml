@@ -69,12 +69,13 @@ jobs:
         run: |
           ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
           ROBO_JAR="$ROBO_DIR/android-all-instrumented-16-robolectric-13921718-i7.jar"
-          if [ ! -f "$ROBO_JAR" ]; then
+          if [ ! -f "$ROBO_JAR" ] || [ ! -s "$ROBO_JAR" ]; then
             echo "Preloading Robolectric SDK jar..."
             mkdir -p "$ROBO_DIR"
-            curl -fL --retry 5 --retry-delay 2 \
+            curl -fL --retry 5 --retry-delay 2 --connect-timeout 30 \
               "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar" \
               -o "$ROBO_JAR" || true
+            ls -la "$ROBO_DIR"
           fi
 
       - name: Run debug unit tests (with retry for Maven Central rate limits)
