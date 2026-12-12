@@ -13,6 +13,8 @@ import com.example.domain.model.BudgetBucket
 import com.example.domain.model.FinanceTxType
 import com.example.domain.model.RecurrenceFrequency
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -33,16 +35,24 @@ data class CloudSyncSummary(
 )
 
 class FinanceCloudRepository(private val db: FirebaseFirestore) {
-  constructor(context: Context) : this(
-    FirebaseFirestore.getInstance(
-      context.applicationContext.getString(R.string.firestore_database_id)
-    )
-  )
+  companion object {
+    fun createIfAvailable(context: Context): FinanceCloudRepository? {
+      val appContext = context.applicationContext
+      if (FirebaseApp.getApps(appContext).isEmpty()) return null
+      return runCatching {
+        val dbId = appContext.getString(R.string.firestore_database_id)
+        val firestore = FirebaseFirestore.getInstance(dbId)
+        Firebase.auth
+        FinanceCloudRepository(firestore)
+      }.getOrNull()
+    }
+  }
 
-  private val auth = Firebase.auth
+  private val auth: FirebaseAuth?
+    get() = runCatching { Firebase.auth }.getOrNull()
 
   private fun requireUserId(): String {
-    val uid = auth.currentUser?.uid
+    val uid = auth?.currentUser?.uid
     if (uid.isNullOrBlank()) {
       throw IllegalStateException("Sign in with Google before syncing to cloud.")
     }
@@ -52,7 +62,7 @@ class FinanceCloudRepository(private val db: FirebaseFirestore) {
   private fun userDoc(uid: String) = db.collection("users").document(uid)
 
   fun observeRemoteTransactionCount(uid: String): Flow<Int> = flow {
-    if (uid.isBlank() || auth.currentUser?.uid != uid) {
+    if (uid.isBlank() || auth?.currentUser?.uid != uid) {
       emit(0)
       return@flow
     }
@@ -74,7 +84,7 @@ class FinanceCloudRepository(private val db: FirebaseFirestore) {
               .firstOrNull()
           if (firestoreError == null && error is CancellationException) throw error
           val exceptionToLog = firestoreError ?: (error as? Exception)
-          if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+          if (exceptionToLog != null && auth?.currentUser?.uid == uid) {
             handleFirestoreError(exceptionToLog, OperationType.LIST, path)
           }
           throw error
@@ -83,7 +93,7 @@ class FinanceCloudRepository(private val db: FirebaseFirestore) {
   }
 
   suspend fun syncBidirectional(localDb: AppDatabase): Result<CloudSyncSummary> {
-    var currentPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}"
+    var currentPath = "users/${auth?.currentUser?.uid ?: "unauthenticated"}"
     var currentOp = OperationType.LIST
     return try {
       val uid = requireUserId()
@@ -432,7 +442,7 @@ class FinanceCloudRepository(private val db: FirebaseFirestore) {
   }
 
   suspend fun deleteRemoteDocumentIfSignedIn(collectionName: String, syncId: String): Result<Unit> {
-    val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+    val uid = auth?.currentUser?.uid ?: return Result.success(Unit)
     if (syncId.isBlank()) return Result.success(Unit)
     val docRef = userDoc(uid).collection(collectionName).document(syncId)
     return try {

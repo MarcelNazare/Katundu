@@ -50,7 +50,7 @@ data class FinanceSyncState(
 class FinanceViewModel(application: Application) : AndroidViewModel(application) {
   private val db = AppDatabase.getInstance(application)
   private val settingsStore = SettingsStore(application)
-  private val cloudRepository = FinanceCloudRepository(application)
+  private val cloudRepository = FinanceCloudRepository.createIfAvailable(application)
   private val repository = FinanceRepository(db, settingsStore, cloudRepository)
 
   private val _selectedMonthKey = MutableStateFlow(FinanceDateHelper.currentMonthKey())

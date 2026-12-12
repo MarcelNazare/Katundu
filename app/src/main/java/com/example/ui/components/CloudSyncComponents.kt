@@ -50,6 +50,8 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -77,6 +79,12 @@ private fun resolveWebClientId(context: Context): String? {
   }
 }
 
+fun firebaseAuthOrNull(context: Context): FirebaseAuth? {
+  val appContext = context.applicationContext
+  if (FirebaseApp.getApps(appContext).isEmpty()) return null
+  return runCatching { Firebase.auth }.getOrNull()
+}
+
 fun attemptSilentGoogleSignIn(
   context: Context,
   credentialManager: CredentialManager,
@@ -84,7 +92,12 @@ fun attemptSilentGoogleSignIn(
   onSuccess: () -> Unit,
   onFinishedWithoutSignIn: () -> Unit = {},
 ) {
-  if (Firebase.auth.currentUser != null) {
+  val auth =
+    firebaseAuthOrNull(context) ?: run {
+      onFinishedWithoutSignIn()
+      return
+    }
+  if (auth.currentUser != null) {
     onSuccess()
     return
   }
@@ -110,7 +123,7 @@ fun attemptSilentGoogleSignIn(
       val cred = credentialManager.getCredential(activity, request).credential
       if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
         val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-        Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
         onSuccess()
       } else {
         onFinishedWithoutSignIn()
@@ -136,6 +149,11 @@ fun launchInteractiveGoogleSignIn(
       onAuthError("Unable to launch Google Sign-In without an Activity context")
       return
     }
+  val auth =
+    firebaseAuthOrNull(context) ?: run {
+      onAuthError("Cloud sync is unavailable in this build because Firebase is not configured.")
+      return
+    }
   val clientId =
     resolveWebClientId(context)
       ?: run {
@@ -149,7 +167,7 @@ fun launchInteractiveGoogleSignIn(
       val cred = credentialManager.getCredential(activity, request).credential
       if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
         val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-        Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
         onAuthSuccess()
       } else {
         onAuthError("Unexpected credential type returned")
@@ -180,7 +198,7 @@ fun performGoogleSignOut(
       } catch (e: Exception) {
         Log.w("Auth", "Failed to clear credential state: ${e.message}")
       } finally {
-        Firebase.auth.signOut()
+        runCatching { Firebase.auth.signOut() }
         onSignOutComplete()
       }
     }

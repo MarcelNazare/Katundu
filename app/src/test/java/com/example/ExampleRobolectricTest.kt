@@ -20,12 +20,14 @@ import com.example.domain.model.RecurrenceFrequency
 import java.util.Calendar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import com.google.firebase.FirebaseApp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -58,6 +60,17 @@ class ExampleRobolectricTest {
   @Test
   fun `app name matches Katundu`() {
     assertEquals("Katundu", context.getString(R.string.app_name))
+  }
+
+  @Test
+  fun `mainActivity launches cleanly even without FirebaseApp initialized`() {
+    FirebaseApp.getApps(context).toList().forEach { it.delete() }
+    assertTrue(FirebaseApp.getApps(context).isEmpty())
+
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    assertTrue(!activity.isFinishing && !activity.isDestroyed)
+    controller.pause().stop().destroy()
   }
 
   @Test

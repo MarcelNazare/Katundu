@@ -113,6 +113,7 @@ import com.example.ui.components.CloudSyncCard
 import com.example.ui.components.FinanceExportDialog
 import com.example.ui.components.QuickAddTransactionDialog
 import com.example.ui.components.attemptSilentGoogleSignIn
+import com.example.ui.components.firebaseAuthOrNull
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FinanceBudgetScreen
 import com.example.ui.screens.FinanceLedgerScreen
@@ -128,9 +129,7 @@ import com.example.ui.theme.LocalSemanticColors
 import com.example.ui.theme.StockSaleTheme
 import com.example.ui.viewmodel.FinanceViewModel
 import com.example.ui.viewmodel.StockSaleViewModel
-import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.auth
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -297,16 +296,22 @@ fun StockSaleApp(
   val scope = rememberCoroutineScope()
   val credentialManager = remember(context) { CredentialManager.create(context) }
 
-  var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-  DisposableEffect(Unit) {
-    val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
-    Firebase.auth.addAuthStateListener(listener)
-    onDispose { Firebase.auth.removeAuthStateListener(listener) }
+  val firebaseAuth = remember(context) { firebaseAuthOrNull(context) }
+  var currentUser by remember { mutableStateOf(firebaseAuth?.currentUser) }
+  DisposableEffect(firebaseAuth) {
+    if (firebaseAuth == null) {
+      currentUser = null
+      onDispose {}
+    } else {
+      val listener = FirebaseAuth.AuthStateListener { auth -> currentUser = auth.currentUser }
+      firebaseAuth.addAuthStateListener(listener)
+      onDispose { firebaseAuth.removeAuthStateListener(listener) }
+    }
   }
 
   // Silent sign-in only if user previously opted into Cloud Sync
-  LaunchedEffect(settings.cloudSyncEnabled) {
-    if (settings.cloudSyncEnabled && Firebase.auth.currentUser == null) {
+  LaunchedEffect(settings.cloudSyncEnabled, firebaseAuth) {
+    if (firebaseAuth != null && settings.cloudSyncEnabled && firebaseAuth.currentUser == null) {
       attemptSilentGoogleSignIn(
         context = context,
         credentialManager = credentialManager,
