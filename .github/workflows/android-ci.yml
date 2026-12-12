@@ -24,11 +24,21 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run unit tests
-        run: ./gradlew test
+      - name: Run unit tests (with retry for Maven Central rate limits)
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 10
+          max_attempts: 4
+          retry_on: error
+          command: ./gradlew test --no-configuration-cache
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_on: error
+          command: ./gradlew assembleDebug --no-configuration-cache
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
