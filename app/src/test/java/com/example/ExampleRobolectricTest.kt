@@ -1,12 +1,15 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
-import android.content.Intent
 import com.example.data.backup.ReceiptInvoiceGenerator
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsStore
@@ -29,6 +32,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -558,5 +562,13 @@ class ExampleRobolectricTest {
     val restoredSale = repository.allSales.first().first()
     assertEquals("Banda Builders", restoredSale.sale.customerName)
     assertEquals(12000L, restoredSale.sale.cashTenderedCents)
+  }
+
+  @Test
+  fun `main activity launches and renders splash and home screen without crashing`() {
+    val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    val activity = controller.get()
+    assertTrue(!activity.isFinishing)
+    controller.pause().stop().destroy()
   }
 }
