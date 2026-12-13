@@ -183,12 +183,13 @@ jobs:
         if: always()
         run: rm -f my-upload-key.jks
 
-      - name: Create Automatic Release with Changelog and Assets
-        uses: marvinpinto/action-automatic-releases@v1.2.1
+      - name: Create GitHub Release with APK Assets
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          name: "Katundu Release ${{ github.ref_name }}"
+          generate_release_notes: true
           prerelease: false
-          automatic_release_tag: ${{ github.ref_name }}
-          title: "Katundu Release ${{ github.ref_name }}"
           files: |
             release-artifacts/*
