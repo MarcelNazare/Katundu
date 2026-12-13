@@ -42,6 +42,7 @@ Built with **Kotlin**, **Jetpack Compose**, and **Material Design 3 (M3)**, Katu
 - **Overview Dashboard**: Gross profit, revenue, COGS, inventory valuation at cost & retail, payment method mix, and top-performing items.
 - **CSV & JSON Backups**: Export and restore full JSON backups (including business profile, inventory, sales, customer/tendered fields, and movements) or spreadsheet-ready CSVs via Android's document picker.
 - **Optional Cloud Sync**: Secure Google Sign-In via Jetpack Credential Manager with scoped bidirectional Firebase Firestore sync for personal finance records.
+- **In-App Update Checker**: Check the latest GitHub Release directly from **Settings → App Updates & Version**, view release notes & APK size, back up local data in one tap, and download the latest release APK in your browser.
 
 ---
 
@@ -115,11 +116,11 @@ app/
 ## CI/CD & Automated Releases
 
 - **Continuous Integration (`.github/workflows/android-ci.yml`)**: Runs on pushes and pull requests to `main`/`master`, preloads/caches the Robolectric SDK, executes `:app:testDebugUnitTest`, uploads test reports, and builds the debug APK.
-- **Automated Releases (`.github/workflows/release.yml`)**: Runs when pushing a version tag (`v*`), runs unit tests, builds `:app:assembleRelease`, and publishes a GitHub Release with the APK attached.
+- **Automated Releases (`.github/workflows/release.yml`)**: Runs when pushing a version tag (`v*`), automatically derives `APP_VERSION_NAME` and a strictly increasing `APP_VERSION_CODE` so Android upgrades install smoothly in-place without version-downgrade blocks, runs unit tests, builds `:app:assembleRelease`, and attaches `Katundu-<tag>.apk` + `.sha256` checksum to the GitHub Release.
 
-### Release Keystore Signing
+### Release Keystore Signing & Smooth In-Place Mobile Updates
 1. **Guarded Signing Configuration**: `app/build.gradle.kts` checks whether `KEYSTORE_PATH` / `KEYSTORE_FILE` / `RELEASE_KEYSTORE_PATH` or `my-upload-key.jks` exists. When absent (such as local or PR builds without secrets), the release `signingConfig` is safely skipped so builds do not fail.
-2. **Signed CI Releases**: Add the following repository secrets under **Settings > Secrets and variables > Actions**:
+2. **Signed CI Releases (Keep Same Keystore!)**: Configure these repository secrets once under **Settings > Secrets and variables > Actions** and keep the same `.jks` across releases so users on mobile can tap a new `Katundu-v*.apk` to update directly without uninstalling or losing local data:
    - `SIGNING_KEY_BASE64` (or `KEYSTORE_BASE64`): Base64-encoded `my-upload-key.jks`.
    - `SIGNING_STORE_PASSWORD` (or `STORE_PASSWORD`): Keystore password.
    - `SIGNING_KEY_ALIAS` (or `KEY_ALIAS`): Signing key alias.

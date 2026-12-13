@@ -16,8 +16,24 @@ android {
     applicationId = "com.aistudio.stockandsale.mzkrtw"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+
+    val resolvedVersionCode =
+      (System.getenv("APP_VERSION_CODE")
+        ?: (findProperty("APP_VERSION_CODE") as? String))
+        ?.toIntOrNull()
+        ?.takeIf { it > 0 }
+        ?: 1
+    val resolvedVersionName =
+      (System.getenv("APP_VERSION_NAME")
+        ?: (findProperty("APP_VERSION_NAME") as? String))
+        ?.trim()
+        ?.removePrefix("v")
+        ?.removePrefix("V")
+        ?.takeIf { it.isNotEmpty() }
+        ?: "1.0"
+
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

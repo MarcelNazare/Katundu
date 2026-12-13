@@ -158,6 +158,7 @@ abstract class AppDatabase : RoomDatabase() {
             "stock_and_sale.db",
           )
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
             .build()
         INSTANCE = instance
         instance

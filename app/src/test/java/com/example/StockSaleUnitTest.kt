@@ -4,6 +4,7 @@ import com.example.data.backup.ReceiptInvoiceGenerator
 import com.example.data.local.SaleEntity
 import com.example.data.local.SaleLineItemEntity
 import com.example.data.local.SaleWithLineItems
+import com.example.data.remote.AppUpdateChecker
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
 import com.example.domain.model.DocumentKind
@@ -163,5 +164,18 @@ class StockSaleUnitTest {
     val receiptText = ReceiptInvoiceGenerator.buildShareText(saleWithLines, settings, DocumentKind.RECEIPT)
     assertTrue(receiptText.contains("RECEIPT: RCP-20261213-0042"))
     assertTrue(receiptText.contains("CUSTOMER:\nChanda Mwansa"))
+  }
+
+  @Test
+  fun `app update checker compares semantic versions and formats APK sizes accurately`() {
+    assertTrue(AppUpdateChecker.isNewerVersion("1.0", "v1.0.1"))
+    assertTrue(AppUpdateChecker.isNewerVersion("1.0.0", "v1.1.0"))
+    assertTrue(AppUpdateChecker.isNewerVersion("1.2.0-rc.1", "v1.2.0"))
+    assertFalse(AppUpdateChecker.isNewerVersion("1.2.0", "v1.2.0"))
+    assertFalse(AppUpdateChecker.isNewerVersion("1.2.0", "v1.2.0-rc.2"))
+    assertFalse(AppUpdateChecker.isNewerVersion("1.3.0", "v1.2.9"))
+
+    assertEquals("12.5 MB", AppUpdateChecker.formatApkSize((12.5 * 1024 * 1024).toLong()))
+    assertEquals("", AppUpdateChecker.formatApkSize(0L))
   }
 }

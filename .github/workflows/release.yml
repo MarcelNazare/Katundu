@@ -59,10 +59,16 @@ jobs:
         env:
           KEYSTORE_BASE64: ${{ secrets.SIGNING_KEY_BASE64 || secrets.KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > my-upload-key.jks
-            ls -lh my-upload-key.jks
-            echo "Release keystore decoded successfully."
+          STRIPPED_KEYSTORE="$(printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]')"
+          if [ -n "$STRIPPED_KEYSTORE" ]; then
+            printf '%s' "$STRIPPED_KEYSTORE" | base64 -d > my-upload-key.jks
+            if [ ! -s my-upload-key.jks ]; then
+              rm -f my-upload-key.jks
+              echo "Notice: Decoded keystore was empty; proceeding without custom signing."
+            else
+              ls -lh my-upload-key.jks
+              echo "Release keystore decoded successfully."
+            fi
           else
             echo "Notice: No keystore secret provided. Release build will proceed without custom signing."
           fi
@@ -88,6 +94,33 @@ jobs:
             ls -la "$ROBO_DIR"
           fi
 
+      - name: Derive monotonic app version from tag
+        run: |
+          RAW_TAG="${GITHUB_REF_NAME#v}"
+          RAW_TAG="${RAW_TAG#V}"
+          BASE_VER="${RAW_TAG%%-*}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$BASE_VER"
+          MAJOR="${MAJOR:-0}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          if [[ "$MAJOR" =~ ^[0-9]+$ && "$MINOR" =~ ^[0-9]+$ && "$PATCH" =~ ^[0-9]+$ ]]; then
+            BASE_CODE=$(( (MAJOR * 10000 + MINOR * 100 + PATCH) * 10 ))
+            if [[ "$RAW_TAG" == *-* ]]; then
+              PRE_NUM="$(printf '%s' "${RAW_TAG#*-}" | grep -oE '[0-9]+' | head -n 1 || true)"
+              PRE_OFFSET="${PRE_NUM:-1}"
+              if [ "$PRE_OFFSET" -gt 8 ]; then PRE_OFFSET=8; fi
+              VERSION_CODE=$(( BASE_CODE + PRE_OFFSET ))
+            else
+              VERSION_CODE=$(( BASE_CODE + 9 ))
+            fi
+          else
+            COMMIT_COUNT="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
+            VERSION_CODE=$(( COMMIT_COUNT > 0 ? COMMIT_COUNT : 1 ))
+          fi
+          echo "APP_VERSION_NAME=$RAW_TAG" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$VERSION_CODE" >> "$GITHUB_ENV"
+          echo "Resolved release version: $RAW_TAG (versionCode=$VERSION_CODE)"
+
       - name: Run unit tests (with retry)
         uses: nick-fields/retry@v3
         with:
@@ -106,6 +139,24 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD || secrets.KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease --no-configuration-cache --stacktrace
 
+      - name: Package cleanly named release APK and checksum
+        run: |
+          mkdir -p release-artifacts
+          SIGNED_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' ! -name '*-unsigned.apk' | head -n 1 || true)"
+          UNSIGNED_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*-unsigned.apk' | head -n 1 || true)"
+          if [ -n "$SIGNED_APK" ]; then
+            TARGET_NAME="Katundu-${GITHUB_REF_NAME}.apk"
+            cp "$SIGNED_APK" "release-artifacts/$TARGET_NAME"
+          elif [ -n "$UNSIGNED_APK" ]; then
+            TARGET_NAME="Katundu-${GITHUB_REF_NAME}-unsigned.apk"
+            cp "$UNSIGNED_APK" "release-artifacts/$TARGET_NAME"
+          else
+            echo "Error: No release APK generated." >&2
+            exit 1
+          fi
+          (cd release-artifacts && sha256sum "$TARGET_NAME" > "${TARGET_NAME}.sha256")
+          ls -lh release-artifacts
+
       - name: Remove release keystore
         if: always()
         run: rm -f my-upload-key.jks
@@ -118,4 +169,4 @@ jobs:
           automatic_release_tag: ${{ github.ref_name }}
           title: "Katundu Release ${{ github.ref_name }}"
           files: |
-            app/build/outputs/apk/release/*.apk
+            release-artifacts/*

@@ -48,6 +48,7 @@ import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.ThemePreference
+import com.example.ui.components.AppUpdateCard
 import com.example.ui.components.CloudSyncCard
 import com.example.ui.components.ShadcnCard
 import com.example.ui.components.ShadcnFilterPill
@@ -377,6 +378,15 @@ fun SettingsScreen(
           onAuthSuccess = onAuthSuccess,
           onAuthError = onAuthError,
           onSignOutComplete = onSignOutComplete,
+        )
+      }
+
+      item {
+        AppUpdateCard(
+          onExportBackupFirst = onExportJsonBackup,
+          onNotify = { message, isError ->
+            if (isError) onAuthError(message)
+          },
         )
       }
 

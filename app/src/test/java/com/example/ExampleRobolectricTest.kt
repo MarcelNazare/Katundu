@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.backup.ReceiptInvoiceGenerator
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsStore
+import com.example.data.remote.AppUpdateChecker
 import com.example.data.repository.FinanceRepository
 import com.example.data.repository.StockSaleRepository
 import com.example.domain.model.AccountType
@@ -562,6 +563,43 @@ class ExampleRobolectricTest {
     val restoredSale = repository.allSales.first().first()
     assertEquals("Banda Builders", restoredSale.sale.customerName)
     assertEquals(12000L, restoredSale.sale.cashTenderedCents)
+  }
+
+  @Test
+  fun `app update checker parses GitHub release JSON preferring signed APK and creates view intent`() {
+    val sampleJson =
+      """
+      {
+        "tag_name": "v1.2.0",
+        "name": "Katundu Release v1.2.0",
+        "body": "Adds digital invoices and easier APK updates.",
+        "html_url": "https://github.com/MarcelNazare/Katundu/releases/tag/v1.2.0",
+        "published_at": "2026-12-13T12:00:00Z",
+        "assets": [
+          {
+            "name": "Katundu-v1.2.0-unsigned.apk",
+            "browser_download_url": "https://github.com/MarcelNazare/Katundu/releases/download/v1.2.0/Katundu-v1.2.0-unsigned.apk",
+            "size": 10000000
+          },
+          {
+            "name": "Katundu-v1.2.0.apk",
+            "browser_download_url": "https://github.com/MarcelNazare/Katundu/releases/download/v1.2.0/Katundu-v1.2.0.apk",
+            "size": 12582912
+          }
+        ]
+      }
+      """.trimIndent()
+
+    val info = AppUpdateChecker.parseReleaseJson(sampleJson)
+    assertEquals("v1.2.0", info.tagName)
+    assertEquals("Katundu Release v1.2.0", info.releaseName)
+    assertEquals("Adds digital invoices and easier APK updates.", info.releaseNotes)
+    assertEquals("Katundu-v1.2.0.apk", info.apkAsset?.name)
+    assertEquals(12582912L, info.apkAsset?.sizeBytes)
+
+    val viewIntent = AppUpdateChecker.openExternalUrlIntent(info.apkAsset!!.downloadUrl)
+    assertEquals(Intent.ACTION_VIEW, viewIntent.action)
+    assertEquals(info.apkAsset.downloadUrl, viewIntent.dataString)
   }
 
   @Test
