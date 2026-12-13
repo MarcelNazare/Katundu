@@ -119,7 +119,7 @@ app/
 - **Automated Releases (`.github/workflows/release.yml`)**: Runs when pushing a version tag (`v*`), automatically derives `APP_VERSION_NAME` and a strictly increasing `APP_VERSION_CODE` so Android upgrades install smoothly in-place without version-downgrade blocks, runs unit tests, builds `:app:assembleRelease`, and attaches `Katundu-<tag>.apk` + `.sha256` checksum to the GitHub Release.
 
 ### Release Keystore Signing & Smooth In-Place Mobile Updates
-1. **Guarded Signing Configuration**: `app/build.gradle.kts` checks whether `KEYSTORE_PATH` / `KEYSTORE_FILE` / `RELEASE_KEYSTORE_PATH` or `my-upload-key.jks` exists. When absent (such as local or PR builds without secrets), the release `signingConfig` is safely skipped so builds do not fail.
+1. **Guarded Signing Configuration & Installable Fallback**: `app/build.gradle.kts` checks whether `KEYSTORE_PATH` / `KEYSTORE_FILE` / `RELEASE_KEYSTORE_PATH` or `my-upload-key.jks` exists. When no release keystore secret is configured in GitHub Actions, `release.yml` automatically zipaligns and signs the release APK with the repository's deterministic `debug.keystore` (`Katundu-<tag>-debugsigned.apk`) so it can still be installed and updated in-place on Android devices.
 2. **Signed CI Releases (Keep Same Keystore!)**: Configure these repository secrets once under **Settings > Secrets and variables > Actions** and keep the same `.jks` across releases so users on mobile can tap a new `Katundu-v*.apk` to update directly without uninstalling or losing local data:
    - `SIGNING_KEY_BASE64` (or `KEYSTORE_BASE64`): Base64-encoded `my-upload-key.jks`.
    - `SIGNING_STORE_PASSWORD` (or `STORE_PASSWORD`): Keystore password.

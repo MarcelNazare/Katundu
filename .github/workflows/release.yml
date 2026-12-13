@@ -148,8 +148,30 @@ jobs:
             TARGET_NAME="Katundu-${GITHUB_REF_NAME}.apk"
             cp "$SIGNED_APK" "release-artifacts/$TARGET_NAME"
           elif [ -n "$UNSIGNED_APK" ]; then
-            TARGET_NAME="Katundu-${GITHUB_REF_NAME}-unsigned.apk"
-            cp "$UNSIGNED_APK" "release-artifacts/$TARGET_NAME"
+            SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+            BUILD_TOOLS_DIR="$(ls -d "$SDK_ROOT"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ] && [ -f debug.keystore ]; then
+              TARGET_NAME="Katundu-${GITHUB_REF_NAME}-debugsigned.apk"
+              ALIGNED_APK="release-artifacts/aligned-temp.apk"
+              if [ -x "$BUILD_TOOLS_DIR/zipalign" ]; then
+                "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED_APK" "$ALIGNED_APK"
+              else
+                cp "$UNSIGNED_APK" "$ALIGNED_APK"
+              fi
+              "$BUILD_TOOLS_DIR/apksigner" sign \
+                --ks debug.keystore \
+                --ks-pass pass:android \
+                --ks-key-alias androiddebugkey \
+                --key-pass pass:android \
+                --out "release-artifacts/$TARGET_NAME" \
+                "$ALIGNED_APK"
+              rm -f "$ALIGNED_APK" "release-artifacts/${TARGET_NAME}.idsig"
+              "$BUILD_TOOLS_DIR/apksigner" verify "release-artifacts/$TARGET_NAME"
+              echo "Notice: Signed with repo debug keystore because SIGNING_KEY_BASE64 was not set."
+            else
+              TARGET_NAME="Katundu-${GITHUB_REF_NAME}-unsigned.apk"
+              cp "$UNSIGNED_APK" "release-artifacts/$TARGET_NAME"
+            fi
           else
             echo "Error: No release APK generated." >&2
             exit 1
