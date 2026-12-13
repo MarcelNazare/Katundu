@@ -1,6 +1,12 @@
 package com.example
 
+import com.example.data.backup.ReceiptInvoiceGenerator
+import com.example.data.local.SaleEntity
+import com.example.data.local.SaleLineItemEntity
+import com.example.data.local.SaleWithLineItems
+import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
+import com.example.domain.model.DocumentKind
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.PriceRoundingRule
 import com.example.domain.model.PricingCalculator
@@ -88,5 +94,74 @@ class StockSaleUnitTest {
         )
       )
     assertFalse(infeasible.isFeasible)
+  }
+
+  @Test
+  fun `receipt invoice generator formats document numbers, filenames, and share text accurately`() {
+    assertEquals("RCP-20261213-0042", ReceiptInvoiceGenerator.documentNumber("S-20261213-0042", DocumentKind.RECEIPT))
+    assertEquals("INV-20261213-0042", ReceiptInvoiceGenerator.documentNumber("S-20261213-0042", DocumentKind.INVOICE))
+    assertEquals("Katundu_Invoice_INV-20261213-0042.pdf", ReceiptInvoiceGenerator.suggestedPdfFilename("S-20261213-0042", DocumentKind.INVOICE))
+
+    val saleWithLines =
+      SaleWithLineItems(
+        sale =
+          SaleEntity(
+            id = 7L,
+            saleNumber = "S-20261213-0042",
+            paymentMethod = "cash",
+            subtotalCents = 25000L,
+            discountCents = 2000L,
+            totalCents = 23000L,
+            totalCostCents = 14000L,
+            note = "Delivered at counter",
+            customerName = "Chanda Mwansa",
+            customerContact = "+260 97 000 1122",
+            cashTenderedCents = 25000L,
+            createdAt = 1_765_600_000_000L,
+          ),
+        lineItems =
+          listOf(
+            SaleLineItemEntity(
+              id = 1L,
+              saleId = 7L,
+              itemId = 2L,
+              itemNameSnapshot = "Arabica Coffee 250g",
+              itemSkuSnapshot = "COF-250",
+              quantity = 2,
+              unitSellPriceCents = 12500L,
+              unitCostCentsAtSale = 7000L,
+              lineTotalCents = 25000L,
+              lineCostCents = 14000L,
+            )
+          ),
+      )
+
+    val settings =
+      AppSettings(
+        currency = CurrencyOption.ZMW,
+        showTaxBreakdown = true,
+        taxRateBps = 1600,
+        taxInclusive = true,
+        businessName = "Lusaka Roasters",
+        businessPhone = "+260 211 123456",
+        businessAddress = "Cairo Rd, Lusaka",
+        businessTaxId = "TPIN-100293",
+        receiptFooter = "Keep this receipt for warranty.",
+      )
+
+    val invoiceText = ReceiptInvoiceGenerator.buildShareText(saleWithLines, settings, DocumentKind.INVOICE)
+    assertTrue(invoiceText.contains("LUSAKA ROASTERS"))
+    assertTrue(invoiceText.contains("INVOICE: INV-20261213-0042"))
+    assertTrue(invoiceText.contains("BILL TO:\nChanda Mwansa"))
+    assertTrue(invoiceText.contains("Tax ID / TPIN: TPIN-100293"))
+    assertTrue(invoiceText.contains("Discount: -K 20.00"))
+    assertTrue(invoiceText.contains("TOTAL: K 230.00"))
+    assertTrue(invoiceText.contains("Cash Tendered: K 250.00"))
+    assertTrue(invoiceText.contains("Change Due: K 20.00"))
+    assertTrue(invoiceText.contains("Keep this receipt for warranty."))
+
+    val receiptText = ReceiptInvoiceGenerator.buildShareText(saleWithLines, settings, DocumentKind.RECEIPT)
+    assertTrue(receiptText.contains("RECEIPT: RCP-20261213-0042"))
+    assertTrue(receiptText.contains("CUSTOMER:\nChanda Mwansa"))
   }
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.InventoryItemEntity
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CartLine
+import com.example.domain.model.DocumentKind
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.PaymentMethod
 import com.example.domain.model.StockStatus
@@ -60,6 +61,7 @@ import com.example.ui.components.ShadcnCard
 import com.example.ui.components.ShadcnFilterPill
 import com.example.ui.components.ShadcnOutlineButton
 import com.example.ui.components.ShadcnPrimaryButton
+import com.example.ui.components.ShadcnTabs
 import com.example.ui.components.StockStatusBadge
 import com.example.ui.components.icon
 import com.example.ui.theme.LedgerNumberLarge
@@ -84,6 +86,9 @@ fun SellScreen(
   onCashTenderedChange: (String) -> Unit,
   onPaymentMethodSelect: (PaymentMethod) -> Unit,
   onNoteChange: (String) -> Unit,
+  onCustomerNameChange: (String) -> Unit = {},
+  onCustomerContactChange: (String) -> Unit = {},
+  onDocumentKindSelect: (DocumentKind) -> Unit = {},
   onCompleteSale: () -> Unit,
   onNavigateToInventory: () -> Unit,
   modifier: Modifier = Modifier,
@@ -261,6 +266,35 @@ fun SellScreen(
                   )
                 }
 
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  OutlinedTextField(
+                    value = sellState.customerName,
+                    onValueChange = onCustomerNameChange,
+                    label = { Text("Customer (optional)") },
+                    placeholder = { Text("Walk-in / Client") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.weight(1f).testTag("sale_customer_name_input"),
+                  )
+                  OutlinedTextField(
+                    value = sellState.customerContact,
+                    onValueChange = onCustomerContactChange,
+                    label = { Text("Phone / Email") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.weight(1f).testTag("sale_customer_contact_input"),
+                  )
+                }
+
+                Text("Document to Issue", style = MaterialTheme.typography.labelLarge)
+                ShadcnTabs(
+                  options = DocumentKind.entries,
+                  selected = sellState.documentKind,
+                  onSelect = onDocumentKindSelect,
+                  labelOf = { "Digital ${it.label}" },
+                  tagPrefix = "sell_doc_kind",
+                )
+
                 // Cash Tendered & Change Due Calculator
                 if (sellState.paymentMethod == PaymentMethod.CASH) {
                   Surface(
@@ -391,7 +425,7 @@ fun SellScreen(
                 ) {
                   Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                   Spacer(Modifier.width(8.dp))
-                  Text("Complete Sale · ${MoneyFormat.formatCents(sellState.totalCents, currency)}")
+                  Text("Complete Sale & ${sellState.documentKind.label} · ${MoneyFormat.formatCents(sellState.totalCents, currency)}")
                 }
               }
             }

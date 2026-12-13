@@ -27,6 +27,11 @@ class SettingsStore(private val context: Context) {
     val HAS_SEEDED_FINANCE_ACCOUNTS = booleanPreferencesKey("has_seeded_finance_accounts")
     val CLOUD_SYNC_ENABLED = booleanPreferencesKey("cloud_sync_enabled")
     val LAST_SYNCED_AT_MILLIS = longPreferencesKey("last_synced_at_millis")
+    val BUSINESS_NAME = stringPreferencesKey("business_name")
+    val BUSINESS_PHONE = stringPreferencesKey("business_phone")
+    val BUSINESS_ADDRESS = stringPreferencesKey("business_address")
+    val BUSINESS_TAX_ID = stringPreferencesKey("business_tax_id")
+    val RECEIPT_FOOTER = stringPreferencesKey("receipt_footer")
   }
 
   val settingsFlow: Flow<AppSettings> =
@@ -42,6 +47,11 @@ class SettingsStore(private val context: Context) {
         hasSeededFinanceAccounts = prefs[Keys.HAS_SEEDED_FINANCE_ACCOUNTS] ?: false,
         cloudSyncEnabled = prefs[Keys.CLOUD_SYNC_ENABLED] ?: false,
         lastSyncedAtMillis = prefs[Keys.LAST_SYNCED_AT_MILLIS] ?: 0L,
+        businessName = prefs[Keys.BUSINESS_NAME] ?: "Katundu Store",
+        businessPhone = prefs[Keys.BUSINESS_PHONE] ?: "",
+        businessAddress = prefs[Keys.BUSINESS_ADDRESS] ?: "",
+        businessTaxId = prefs[Keys.BUSINESS_TAX_ID] ?: "",
+        receiptFooter = prefs[Keys.RECEIPT_FOOTER] ?: "Thank you for your business!",
       )
     }
 
@@ -54,6 +64,22 @@ class SettingsStore(private val context: Context) {
       it[Keys.SHOW_TAX_BREAKDOWN] = showTax
       it[Keys.TAX_RATE_BPS] = rateBps.coerceIn(0, 10_000)
       it[Keys.TAX_INCLUSIVE] = inclusive
+    }
+  }
+
+  suspend fun updateBusinessProfile(
+    name: String,
+    phone: String,
+    address: String,
+    taxId: String,
+    footer: String,
+  ) {
+    context.dataStore.edit {
+      it[Keys.BUSINESS_NAME] = name.trim().ifBlank { "Katundu Store" }
+      it[Keys.BUSINESS_PHONE] = phone.trim()
+      it[Keys.BUSINESS_ADDRESS] = address.trim()
+      it[Keys.BUSINESS_TAX_ID] = taxId.trim()
+      it[Keys.RECEIPT_FOOTER] = footer.trim().ifBlank { "Thank you for your business!" }
     }
   }
 
@@ -93,6 +119,11 @@ class SettingsStore(private val context: Context) {
       it[Keys.HAS_SEEDED_FINANCE_ACCOUNTS] = settings.hasSeededFinanceAccounts
       it[Keys.CLOUD_SYNC_ENABLED] = settings.cloudSyncEnabled
       it[Keys.LAST_SYNCED_AT_MILLIS] = settings.lastSyncedAtMillis
+      it[Keys.BUSINESS_NAME] = settings.businessName
+      it[Keys.BUSINESS_PHONE] = settings.businessPhone
+      it[Keys.BUSINESS_ADDRESS] = settings.businessAddress
+      it[Keys.BUSINESS_TAX_ID] = settings.businessTaxId
+      it[Keys.RECEIPT_FOOTER] = settings.receiptFooter
     }
   }
 }

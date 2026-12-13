@@ -139,11 +139,17 @@ class StockSaleRepository(
     )
   }
 
+  suspend fun getSaleWithLinesById(saleId: Long): SaleWithLineItems? =
+    saleDao.getSaleWithLinesById(saleId)
+
   suspend fun recordSale(
     lines: List<CartLine>,
     discountCents: Long,
     paymentMethod: PaymentMethod,
     note: String,
+    customerName: String = "",
+    customerContact: String = "",
+    cashTenderedCents: Long? = null,
   ): Long {
     return txDao.recordSale(
       inventoryDao = inventoryDao,
@@ -153,6 +159,9 @@ class StockSaleRepository(
       discountCents = discountCents,
       paymentMethod = paymentMethod,
       note = note,
+      customerName = customerName,
+      customerContact = customerContact,
+      cashTenderedCents = cashTenderedCents,
     )
   }
 
@@ -171,6 +180,16 @@ class StockSaleRepository(
 
   suspend fun updateTaxSettings(showTax: Boolean, rateBps: Int, inclusive: Boolean) {
     settingsStore.updateTaxSettings(showTax, rateBps, inclusive)
+  }
+
+  suspend fun updateBusinessProfile(
+    name: String,
+    phone: String,
+    address: String,
+    taxId: String,
+    footer: String,
+  ) {
+    settingsStore.updateBusinessProfile(name, phone, address, taxId, footer)
   }
 
   suspend fun updateDynamicColor(enabled: Boolean) {
@@ -327,6 +346,9 @@ class StockSaleRepository(
             totalCents = s.totalCents,
             totalCostCents = s.totalCostCents,
             note = s.note,
+            customerName = s.customerName,
+            customerContact = s.customerContact,
+            cashTenderedCents = s.cashTenderedCents,
             isVoided = s.isVoided,
             voidedAt = s.voidedAt,
             createdAt = s.createdAt,
@@ -381,6 +403,11 @@ class StockSaleRepository(
         showTaxBreakdown = backup.settings.showTaxBreakdown,
         taxRateBps = backup.settings.taxRateBps,
         taxInclusive = backup.settings.taxInclusive,
+        businessName = backup.settings.businessName,
+        businessPhone = backup.settings.businessPhone,
+        businessAddress = backup.settings.businessAddress,
+        businessTaxId = backup.settings.businessTaxId,
+        receiptFooter = backup.settings.receiptFooter,
       )
     )
     return Triple(items.size, sales.size, movements.size)

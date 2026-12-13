@@ -18,6 +18,11 @@ data class BackupSettings(
   val showTaxBreakdown: Boolean = false,
   val taxRateBps: Int = 1600,
   val taxInclusive: Boolean = true,
+  val businessName: String = "Katundu Store",
+  val businessPhone: String = "",
+  val businessAddress: String = "",
+  val businessTaxId: String = "",
+  val receiptFooter: String = "Thank you for your business!",
 )
 
 @JsonClass(generateAdapter = true)
@@ -45,6 +50,9 @@ data class BackupSale(
   val totalCents: Long,
   val totalCostCents: Long,
   val note: String,
+  val customerName: String = "",
+  val customerContact: String = "",
+  val cashTenderedCents: Long? = null,
   val isVoided: Boolean,
   val voidedAt: Long?,
   val createdAt: Long,

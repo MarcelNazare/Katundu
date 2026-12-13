@@ -122,6 +122,7 @@ import com.example.domain.model.UiFeedback
 import com.example.ui.components.CloudSyncCard
 import com.example.ui.components.FinanceExportDialog
 import com.example.ui.components.QuickAddTransactionDialog
+import com.example.ui.components.ReceiptInvoiceDialog
 import com.example.ui.components.attemptSilentGoogleSignIn
 import com.example.ui.components.firebaseAuthOrNull
 import com.example.ui.screens.DashboardScreen
@@ -379,6 +380,7 @@ fun StockSaleApp(
   }
 
   val activeFeedback by viewModel.activeFeedback.collectAsStateWithLifecycle()
+  val activeReceiptDocument by viewModel.activeReceiptDocument.collectAsStateWithLifecycle()
   val navController = rememberNavController()
   val backStackEntry by navController.currentBackStackEntryAsState()
   val currentRoute = backStackEntry?.destination?.route ?: Routes.SNAPSHOT
@@ -807,6 +809,9 @@ fun StockSaleApp(
                   onCashTenderedChange = viewModel::setSellCashTenderedInput,
                   onPaymentMethodSelect = viewModel::setSellPaymentMethod,
                   onNoteChange = viewModel::setSellNote,
+                  onCustomerNameChange = viewModel::setSellCustomerName,
+                  onCustomerContactChange = viewModel::setSellCustomerContact,
+                  onDocumentKindSelect = viewModel::setSellDocumentKind,
                   onCompleteSale = viewModel::completeSale,
                   onNavigateToInventory = { navigateTab(Routes.INVENTORY) },
                 )
@@ -852,6 +857,7 @@ fun StockSaleApp(
                   onShowVoidedChange = viewModel::setHistoryShowVoided,
                   onMovementReasonFilterSelect = viewModel::setMovementReasonFilter,
                   onVoidSale = viewModel::voidSale,
+                  onOpenDocument = { sale, kind -> viewModel.openReceiptDocument(sale, kind) },
                 )
               }
 
@@ -972,6 +978,7 @@ fun StockSaleApp(
                     viewModel.emitMessage("Signed out of Cloud Sync")
                   },
                   onClearFinanceData = financeViewModel::clearAllFinanceData,
+                  onUpdateBusinessProfile = viewModel::updateBusinessProfile,
                 )
               }
             }
@@ -1074,6 +1081,18 @@ fun StockSaleApp(
                 confirmButton = {
                   TextButton(onClick = { showCloudSyncDialog = false }) { Text("Done") }
                 },
+              )
+            }
+
+            activeReceiptDocument?.let { doc ->
+              ReceiptInvoiceDialog(
+                saleWithLines = doc.saleWithLines,
+                settings = settings,
+                initialKind = doc.kind,
+                justCompletedSale = doc.justCompletedSale,
+                onSaveBusinessProfile = viewModel::updateBusinessProfile,
+                onNotify = viewModel::emitMessage,
+                onDismiss = viewModel::dismissReceiptDocument,
               )
             }
 

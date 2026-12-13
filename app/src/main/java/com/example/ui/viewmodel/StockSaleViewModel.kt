@@ -12,6 +12,7 @@ import com.example.data.repository.StockSaleRepository
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CartLine
 import com.example.domain.model.CurrencyOption
+import com.example.domain.model.DocumentKind
 import com.example.domain.model.FeedbackTone
 import com.example.domain.model.InventorySortOption
 import com.example.domain.model.MoneyFormat
@@ -63,6 +64,9 @@ data class SellUiState(
   val cashTenderedInput: String = "",
   val paymentMethod: PaymentMethod = PaymentMethod.CASH,
   val note: String = "",
+  val customerName: String = "",
+  val customerContact: String = "",
+  val documentKind: DocumentKind = DocumentKind.RECEIPT,
   val searchQuery: String = "",
   val isSubmitting: Boolean = false,
 ) {
@@ -111,6 +115,11 @@ data class PricingUiState(
   val result: PricingCalculatorResult = PricingCalculator.calculate(PricingCalculatorInput()),
 )
 
+data class ActiveReceiptDocument(
+  val saleWithLines: SaleWithLineItems,
+  val kind: DocumentKind,
+  val justCompletedSale: Boolean = false,
+)
 
 class StockSaleViewModel(application: Application) : AndroidViewModel(application) {
   private val repository: StockSaleRepository
@@ -123,6 +132,8 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
 
   private val _activeFeedback = MutableStateFlow<UiFeedback?>(null)
   val activeFeedback: StateFlow<UiFeedback?> = _activeFeedback.asStateFlow()
+  private val _activeReceiptDocument = MutableStateFlow<ActiveReceiptDocument?>(null)
+  val activeReceiptDocument: StateFlow<ActiveReceiptDocument?> = _activeReceiptDocument.asStateFlow()
   private var feedbackDismissJob: Job? = null
   private var feedbackSequence = 0L
   private var pendingFeedbackAction: (() -> Unit)? = null
@@ -334,6 +345,8 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
         val matchesQuery =
           q.isEmpty() ||
             s.saleNumber.lowercase().contains(q) ||
+            s.customerName.lowercase().contains(q) ||
+            s.customerContact.lowercase().contains(q) ||
             s.note.lowercase().contains(q) ||
             sw.lineItems.any { it.itemNameSnapshot.lowercase().contains(q) || it.itemSkuSnapshot.lowercase().contains(q) }
         matchesVoid && matchesPayment && matchesQuery
@@ -575,6 +588,34 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
     _sellState.update { it.copy(note = note) }
   }
 
+  fun setSellCustomerName(name: String) {
+    _sellState.update { it.copy(customerName = name) }
+  }
+
+  fun setSellCustomerContact(contact: String) {
+    _sellState.update { it.copy(customerContact = contact) }
+  }
+
+  fun setSellDocumentKind(kind: DocumentKind) {
+    _sellState.update { it.copy(documentKind = kind) }
+  }
+
+  fun openReceiptDocument(
+    saleWithLines: SaleWithLineItems,
+    kind: DocumentKind = DocumentKind.RECEIPT,
+    justCompletedSale: Boolean = false,
+  ) {
+    _activeReceiptDocument.value = ActiveReceiptDocument(
+      saleWithLines = saleWithLines,
+      kind = kind,
+      justCompletedSale = justCompletedSale,
+    )
+  }
+
+  fun dismissReceiptDocument() {
+    _activeReceiptDocument.value = null
+  }
+
   fun addItemToCart(item: InventoryItemEntity) {
     if (item.quantity <= 0) {
       showFeedback("${item.name} is out of stock", FeedbackTone.ERROR)
@@ -679,7 +720,14 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun clearCart() {
     _sellState.update {
-      it.copy(cartLines = emptyList(), discountInput = "", cashTenderedInput = "", note = "")
+      it.copy(
+        cartLines = emptyList(),
+        discountInput = "",
+        cashTenderedInput = "",
+        note = "",
+        customerName = "",
+        customerContact = "",
+      )
     }
   }
 
@@ -697,31 +745,51 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
       showFeedback("Discount cannot exceed subtotal", FeedbackTone.ERROR)
       return
     }
+    val cashTendered =
+      if (current.paymentMethod == PaymentMethod.CASH) current.parsedCashTenderedCents else null
+    val chosenDocKind = current.documentKind
 
     viewModelScope.launch {
       _sellState.update { it.copy(isSubmitting = true) }
       runCatching {
-        repository.recordSale(
-          lines = current.cartLines,
-          discountCents = discount,
-          paymentMethod = current.paymentMethod,
-          note = current.note,
-        )
-      }.onSuccess { saleId ->
+        val saleId =
+          repository.recordSale(
+            lines = current.cartLines,
+            discountCents = discount,
+            paymentMethod = current.paymentMethod,
+            note = current.note,
+            customerName = current.customerName,
+            customerContact = current.customerContact,
+            cashTenderedCents = cashTendered,
+          )
+        saleId to repository.getSaleWithLinesById(saleId)
+      }.onSuccess { (saleId, saleWithLines) ->
         _sellState.update {
           it.copy(
             cartLines = emptyList(),
             discountInput = "",
             cashTenderedInput = "",
             note = "",
+            customerName = "",
+            customerContact = "",
             isSubmitting = false,
           )
         }
+        if (saleWithLines != null) {
+          openReceiptDocument(
+            saleWithLines = saleWithLines,
+            kind = chosenDocKind,
+            justCompletedSale = true,
+          )
+        }
         showFeedback(
-          message = "Sale recorded & stock updated",
+          message = "Sale recorded & ${chosenDocKind.label.lowercase()} ready",
           tone = FeedbackTone.SUCCESS,
           actionLabel = "Undo",
-          onAction = { voidSale(saleId) },
+          onAction = {
+            dismissReceiptDocument()
+            voidSale(saleId)
+          },
           durationMs = 3200L,
         )
       }.onFailure { err ->
@@ -746,6 +814,19 @@ class StockSaleViewModel(application: Application) : AndroidViewModel(applicatio
 
   fun updateTaxSettings(showTax: Boolean, rateBps: Int, inclusive: Boolean) {
     viewModelScope.launch { repository.updateTaxSettings(showTax, rateBps, inclusive) }
+  }
+
+  fun updateBusinessProfile(
+    name: String,
+    phone: String,
+    address: String,
+    taxId: String,
+    footer: String,
+  ) {
+    viewModelScope.launch {
+      repository.updateBusinessProfile(name, phone, address, taxId, footer)
+      showFeedback("Business profile saved", FeedbackTone.SUCCESS)
+    }
   }
 
   fun updateDynamicColor(enabled: Boolean) {

@@ -6,6 +6,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import android.content.Intent
+import com.example.data.backup.ReceiptInvoiceGenerator
 import com.example.data.local.AppDatabase
 import com.example.data.local.SettingsStore
 import com.example.data.repository.FinanceRepository
@@ -13,10 +15,12 @@ import com.example.data.repository.StockSaleRepository
 import com.example.domain.model.AccountType
 import com.example.domain.model.BudgetBucket
 import com.example.domain.model.CartLine
+import com.example.domain.model.DocumentKind
 import com.example.domain.model.FinanceTxType
 import com.example.domain.model.MovementReason
 import com.example.domain.model.PaymentMethod
 import com.example.domain.model.RecurrenceFrequency
+import java.io.File
 import java.util.Calendar
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -377,7 +381,7 @@ class ExampleRobolectricTest {
 
     val migratedDb =
       Room.databaseBuilder(context, AppDatabase::class.java, dbName)
-        .addMigrations(AppDatabase.MIGRATION_1_2)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
         .allowMainThreadQueries()
         .build()
 
@@ -398,5 +402,161 @@ class ExampleRobolectricTest {
 
     migratedDb.close()
     context.deleteDatabase(dbName)
+  }
+
+  @Test
+  fun `migration 2 to 3 adds POS customer and cash tendered columns while preserving v2 sales`() {
+    val dbName = "migration_2_3_test.db"
+    context.deleteDatabase(dbName)
+    val v2Helper =
+      FrameworkSQLiteOpenHelperFactory().create(
+        SupportSQLiteOpenHelper.Configuration.builder(context)
+          .name(dbName)
+          .callback(
+            object : SupportSQLiteOpenHelper.Callback(2) {
+              override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `inventory_items` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, " +
+                    "`sku` TEXT NOT NULL, `category` TEXT NOT NULL, `quantity` INTEGER NOT NULL, " +
+                    "`reorderLevel` INTEGER NOT NULL, `costCents` INTEGER NOT NULL, " +
+                    "`sellPriceCents` INTEGER NOT NULL, `notes` TEXT NOT NULL, " +
+                    "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `sales` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `saleNumber` TEXT NOT NULL, " +
+                    "`paymentMethod` TEXT NOT NULL, `subtotalCents` INTEGER NOT NULL, " +
+                    "`discountCents` INTEGER NOT NULL, `totalCents` INTEGER NOT NULL, " +
+                    "`totalCostCents` INTEGER NOT NULL, `note` TEXT NOT NULL, " +
+                    "`isVoided` INTEGER NOT NULL, `voidedAt` INTEGER, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `sale_line_items` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `saleId` INTEGER NOT NULL, " +
+                    "`itemId` INTEGER NOT NULL, `itemNameSnapshot` TEXT NOT NULL, " +
+                    "`itemSkuSnapshot` TEXT NOT NULL, `quantity` INTEGER NOT NULL, " +
+                    "`unitSellPriceCents` INTEGER NOT NULL, `unitCostCentsAtSale` INTEGER NOT NULL, " +
+                    "`lineTotalCents` INTEGER NOT NULL, `lineCostCents` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`saleId`) REFERENCES `sales`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_saleId` ON `sale_line_items` (`saleId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_sale_line_items_itemId` ON `sale_line_items` (`itemId`)")
+                db.execSQL(
+                  "CREATE TABLE IF NOT EXISTS `stock_movements` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemId` INTEGER NOT NULL, " +
+                    "`itemNameSnapshot` TEXT NOT NULL, `deltaQuantity` INTEGER NOT NULL, " +
+                    "`quantityBefore` INTEGER NOT NULL, `quantityAfter` INTEGER NOT NULL, " +
+                    "`reason` TEXT NOT NULL, `unitCostCents` INTEGER, `referenceId` INTEGER, " +
+                    "`note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_itemId` ON `stock_movements` (`itemId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stock_movements_createdAt` ON `stock_movements` (`createdAt`)")
+                AppDatabase.MIGRATION_1_2.migrate(db)
+                db.execSQL(
+                  "INSERT INTO `sales` (saleNumber, paymentMethod, subtotalCents, discountCents, totalCents, totalCostCents, note, isVoided, voidedAt, createdAt) " +
+                    "VALUES ('S-LEGACY-01', 'cash', 1500, 0, 1500, 900, 'Legacy sale', 0, NULL, 1000)"
+                )
+              }
+
+              override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+            }
+          )
+          .build()
+      )
+    v2Helper.writableDatabase.close()
+    v2Helper.close()
+
+    val migratedDb =
+      Room.databaseBuilder(context, AppDatabase::class.java, dbName)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+        .allowMainThreadQueries()
+        .build()
+
+    val cursor =
+      migratedDb.openHelper.readableDatabase.query(
+        "SELECT saleNumber, customerName, customerContact, cashTenderedCents FROM sales"
+      )
+    assertTrue(cursor.moveToFirst())
+    assertEquals("S-LEGACY-01", cursor.getString(0))
+    assertEquals("", cursor.getString(1))
+    assertEquals("", cursor.getString(2))
+    assertTrue(cursor.isNull(3))
+    cursor.close()
+
+    migratedDb.close()
+    context.deleteDatabase(dbName)
+  }
+
+  @Test
+  fun `digital receipt and invoice share intents, FileProvider URI, and backup roundtrip preserve POS fields`() = runTest {
+    repository.updateBusinessProfile(
+      name = "Katundu Hardware",
+      phone = "+260 97 555 0199",
+      address = "Great East Rd",
+      taxId = "TPIN-889900",
+      footer = "Goods once sold are warranted for 7 days.",
+    )
+    val itemId =
+      repository.addItem(
+        name = "Brass Padlock 50mm",
+        sku = "HW-50",
+        category = "Hardware",
+        initialQuantity = 10,
+        reorderLevel = 2,
+        costCents = 3000L,
+        sellPriceCents = 5500L,
+        notes = "",
+      )
+    val saleId =
+      repository.recordSale(
+        lines =
+          listOf(
+            CartLine(
+              itemId = itemId,
+              itemName = "Brass Padlock 50mm",
+              itemSku = "HW-50",
+              unitSellPriceCents = 5500L,
+              unitCostCents = 3000L,
+              availableQuantity = 10,
+              quantity = 2,
+            )
+          ),
+        discountCents = 500L,
+        paymentMethod = PaymentMethod.CASH,
+        note = "Invoice requested",
+        customerName = "Banda Builders",
+        customerContact = "accounts@banda.zm",
+        cashTenderedCents = 12000L,
+      )
+
+    val saleWithLines = repository.getSaleWithLinesById(saleId)!!
+    assertEquals("Banda Builders", saleWithLines.sale.customerName)
+    assertEquals("accounts@banda.zm", saleWithLines.sale.customerContact)
+    assertEquals(12000L, saleWithLines.sale.cashTenderedCents)
+
+    val currentSettings = repository.settingsFlow.first()
+    assertEquals("Katundu Hardware", currentSettings.businessName)
+
+    val shareText = ReceiptInvoiceGenerator.buildShareText(saleWithLines, currentSettings, DocumentKind.INVOICE)
+    assertTrue(shareText.contains("KATUNDU HARDWARE"))
+    assertTrue(shareText.contains("Banda Builders"))
+    val textIntent = ReceiptInvoiceGenerator.createShareTextIntent(shareText, saleWithLines.sale.saleNumber, DocumentKind.INVOICE)
+    assertEquals(Intent.ACTION_CHOOSER, textIntent.action)
+
+    val sharedDir = File(context.cacheDir, "shared_docs").apply { mkdirs() }
+    val pdfFile = File(sharedDir, ReceiptInvoiceGenerator.suggestedPdfFilename(saleWithLines.sale.saleNumber, DocumentKind.INVOICE))
+    pdfFile.writeBytes("%PDF-1.4\n".toByteArray())
+    val uri = ReceiptInvoiceGenerator.getShareablePdfUri(context, pdfFile)
+    assertTrue(uri.toString().contains("fileprovider"))
+    val pdfIntent = ReceiptInvoiceGenerator.createSharePdfIntent(context, pdfFile, saleWithLines.sale.saleNumber, DocumentKind.INVOICE)
+    assertEquals(Intent.ACTION_CHOOSER, pdfIntent.action)
+
+    val json = repository.exportJsonBackup()
+    repository.clearAllData()
+    repository.importJsonBackup(json)
+    val restoredSale = repository.allSales.first().first()
+    assertEquals("Banda Builders", restoredSale.sale.customerName)
+    assertEquals(12000L, restoredSale.sale.cashTenderedCents)
   }
 }

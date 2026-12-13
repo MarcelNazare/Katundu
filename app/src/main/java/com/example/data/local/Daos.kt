@@ -210,6 +210,9 @@ interface StockTransactionDao {
     discountCents: Long,
     paymentMethod: PaymentMethod,
     note: String,
+    customerName: String = "",
+    customerContact: String = "",
+    cashTenderedCents: Long? = null,
   ): Long {
     require(lines.isNotEmpty()) { "Add at least one item to record a sale." }
     require(discountCents >= 0L) { "Discount cannot be negative." }
@@ -252,6 +255,9 @@ interface StockTransactionDao {
           totalCents = totalCents,
           totalCostCents = totalCostCents,
           note = note.trim(),
+          customerName = customerName.trim(),
+          customerContact = customerContact.trim(),
+          cashTenderedCents = cashTenderedCents,
           isVoided = false,
           voidedAt = null,
           createdAt = now,

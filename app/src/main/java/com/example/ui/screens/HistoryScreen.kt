@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
@@ -52,6 +53,7 @@ import com.example.data.local.SaleWithLineItems
 import com.example.data.local.StockMovementEntity
 import com.example.domain.model.AppSettings
 import com.example.domain.model.CurrencyOption
+import com.example.domain.model.DocumentKind
 import com.example.domain.model.MoneyFormat
 import com.example.domain.model.MovementReason
 import com.example.domain.model.PaymentMethod
@@ -82,6 +84,7 @@ fun HistoryScreen(
   onShowVoidedChange: (Boolean) -> Unit,
   onMovementReasonFilterSelect: (MovementReason?) -> Unit,
   onVoidSale: (Long) -> Unit,
+  onOpenDocument: (SaleWithLineItems, DocumentKind) -> Unit = { _, _ -> },
   modifier: Modifier = Modifier,
 ) {
   var selectedTab by remember { mutableIntStateOf(0) } // 0 = Sales, 1 = Movements
@@ -109,7 +112,7 @@ fun HistoryScreen(
           onValueChange = onSearchQueryChange,
           placeholder = {
             Text(
-              if (selectedTab == 0) "Search sale #, item, SKU, or note…"
+              if (selectedTab == 0) "Search sale #, customer, item, SKU, or note…"
               else "Search item name or movement note…",
             )
           },
@@ -192,6 +195,7 @@ fun HistoryScreen(
                 saleWithLines = saleWithLines,
                 settings = settings,
                 onRequestVoid = { voidTarget = saleWithLines },
+                onOpenDocument = { kind -> onOpenDocument(saleWithLines, kind) },
               )
             }
             item { Spacer(Modifier.height(12.dp)) }
@@ -292,6 +296,7 @@ private fun SaleHistoryCard(
   saleWithLines: SaleWithLineItems,
   settings: AppSettings,
   onRequestVoid: () -> Unit,
+  onOpenDocument: (DocumentKind) -> Unit,
 ) {
   var expanded by remember { mutableStateOf(false) }
   val sale = saleWithLines.sale
@@ -331,7 +336,9 @@ private fun SaleHistoryCard(
             )
           }
           Text(
-            text = MoneyFormat.formatTimestamp(sale.createdAt),
+            text =
+              if (sale.customerName.isNotBlank()) "${MoneyFormat.formatTimestamp(sale.createdAt)} · ${sale.customerName}"
+              else MoneyFormat.formatTimestamp(sale.createdAt),
             style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
           )
@@ -417,12 +424,56 @@ private fun SaleHistoryCard(
             }
           }
 
+          if (sale.customerName.isNotBlank() || sale.customerContact.isNotBlank()) {
+            val customerLabel = listOf(sale.customerName, sale.customerContact).filter { it.isNotBlank() }.joinToString(" · ")
+            Text(
+              text = "Customer: $customerLabel",
+              style = MaterialTheme.typography.bodySmall,
+              color = scheme.onSurfaceVariant,
+            )
+          }
+
+          val tendered = sale.cashTenderedCents
+          if (tendered != null && method == PaymentMethod.CASH && !sale.isVoided) {
+            val change = tendered - sale.totalCents
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+              Text("Cash Tendered", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+              Text(
+                text =
+                  if (change >= 0L) "${MoneyFormat.formatCents(tendered, currency)} (Change ${MoneyFormat.formatCents(change, currency)})"
+                  else MoneyFormat.formatCents(tendered, currency),
+                style = LedgerNumberSmall,
+              )
+            }
+          }
+
           if (sale.note.isNotBlank()) {
             Text(
               text = "Note: ${sale.note}",
               style = MaterialTheme.typography.bodySmall,
               color = scheme.onSurfaceVariant,
             )
+          }
+
+          Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ShadcnOutlineButton(
+              onClick = { onOpenDocument(DocumentKind.RECEIPT) },
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.weight(1f).testTag("open_receipt_${sale.id}"),
+            ) {
+              Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(15.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Digital Receipt")
+            }
+            ShadcnOutlineButton(
+              onClick = { onOpenDocument(DocumentKind.INVOICE) },
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.weight(1f).testTag("open_invoice_${sale.id}"),
+            ) {
+              Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(15.dp))
+              Spacer(Modifier.width(6.dp))
+              Text("Digital Invoice")
+            }
           }
 
           if (!sale.isVoided) {

@@ -88,6 +88,11 @@ enum class TrendGranularity(val label: String) {
   MONTHLY("Monthly"),
 }
 
+enum class DocumentKind(val label: String, val prefix: String) {
+  RECEIPT("Receipt", "RCP"),
+  INVOICE("Invoice", "INV"),
+}
+
 data class AppSettings(
   val currency: CurrencyOption = CurrencyOption.ZMW,
   val showTaxBreakdown: Boolean = false,
@@ -99,6 +104,11 @@ data class AppSettings(
   val hasSeededFinanceAccounts: Boolean = false,
   val cloudSyncEnabled: Boolean = false,
   val lastSyncedAtMillis: Long = 0L,
+  val businessName: String = "Katundu Store",
+  val businessPhone: String = "",
+  val businessAddress: String = "",
+  val businessTaxId: String = "",
+  val receiptFooter: String = "Thank you for your business!",
 )
 
 enum class FeedbackTone {

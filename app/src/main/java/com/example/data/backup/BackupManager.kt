@@ -30,6 +30,11 @@ class BackupManager {
             showTaxBreakdown = settings.showTaxBreakdown,
             taxRateBps = settings.taxRateBps,
             taxInclusive = settings.taxInclusive,
+            businessName = settings.businessName,
+            businessPhone = settings.businessPhone,
+            businessAddress = settings.businessAddress,
+            businessTaxId = settings.businessTaxId,
+            receiptFooter = settings.receiptFooter,
           ),
         items =
           items.map {
@@ -59,6 +64,9 @@ class BackupManager {
               totalCents = s.totalCents,
               totalCostCents = s.totalCostCents,
               note = s.note,
+              customerName = s.customerName,
+              customerContact = s.customerContact,
+              cashTenderedCents = s.cashTenderedCents,
               isVoided = s.isVoided,
               voidedAt = s.voidedAt,
               createdAt = s.createdAt,

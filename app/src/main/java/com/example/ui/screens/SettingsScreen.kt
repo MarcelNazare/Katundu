@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
@@ -79,11 +80,17 @@ fun SettingsScreen(
   onAuthError: (String) -> Unit = {},
   onSignOutComplete: suspend () -> Unit = {},
   onClearFinanceData: () -> Unit = {},
+  onUpdateBusinessProfile: (name: String, phone: String, address: String, taxId: String, footer: String) -> Unit = { _, _, _, _, _ -> },
   modifier: Modifier = Modifier,
 ) {
   var taxRateText by remember(settings.taxRateBps) {
     mutableStateOf((settings.taxRateBps / 100.0).let { if (settings.taxRateBps % 100 == 0) "${settings.taxRateBps / 100}" else "$it" })
   }
+  var bizName by remember(settings.businessName) { mutableStateOf(settings.businessName) }
+  var bizPhone by remember(settings.businessPhone) { mutableStateOf(settings.businessPhone) }
+  var bizAddress by remember(settings.businessAddress) { mutableStateOf(settings.businessAddress) }
+  var bizTaxId by remember(settings.businessTaxId) { mutableStateOf(settings.businessTaxId) }
+  var bizFooter by remember(settings.receiptFooter) { mutableStateOf(settings.receiptFooter) }
   var showClearConfirm by remember { mutableStateOf(false) }
   var showClearFinanceConfirm by remember { mutableStateOf(false) }
 
@@ -137,6 +144,75 @@ fun SettingsScreen(
         ShadcnCard {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(Icons.Rounded.Storefront, contentDescription = null, modifier = Modifier.size(18.dp))
+              Text("Business Profile (Receipts & Invoices)", style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+              text = "Shown in the header and footer of generated digital receipts, invoices, and PDFs.",
+              style = MaterialTheme.typography.bodySmall,
+              color = scheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(
+                value = bizName,
+                onValueChange = { bizName = it },
+                label = { Text("Store / Business Name") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1f).testTag("settings_business_name_input"),
+              )
+              OutlinedTextField(
+                value = bizPhone,
+                onValueChange = { bizPhone = it },
+                label = { Text("Phone") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(0.85f).testTag("settings_business_phone_input"),
+              )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(
+                value = bizAddress,
+                onValueChange = { bizAddress = it },
+                label = { Text("Address / Location") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(1.1f).testTag("settings_business_address_input"),
+              )
+              OutlinedTextField(
+                value = bizTaxId,
+                onValueChange = { bizTaxId = it },
+                label = { Text("Tax ID / TPIN") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.weight(0.9f).testTag("settings_business_tax_id_input"),
+              )
+            }
+            OutlinedTextField(
+              value = bizFooter,
+              onValueChange = { bizFooter = it },
+              label = { Text("Receipt / Invoice Footer") },
+              singleLine = true,
+              shape = MaterialTheme.shapes.medium,
+              modifier = Modifier.fillMaxWidth().testTag("settings_business_footer_input"),
+            )
+            ShadcnPrimaryButton(
+              onClick = { onUpdateBusinessProfile(bizName, bizPhone, bizAddress, bizTaxId, bizFooter) },
+              modifier = Modifier.fillMaxWidth().testTag("save_business_profile_button"),
+            ) {
+              Text("Save Business Profile")
+            }
+          }
+        }
+      }
+
+      item {
+        ShadcnCard {
+          Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +220,7 @@ fun SettingsScreen(
               Column(modifier = Modifier.weight(1f)) {
                 Text("Display Tax Breakdown", style = MaterialTheme.typography.titleMedium)
                 Text(
-                  text = "Show estimated tax on Overview, Sell, and Sales History without generating invoices.",
+                  text = "Show estimated tax on Overview, Sell, History, and generated Receipts/Invoices.",
                   style = MaterialTheme.typography.bodySmall,
                   color = scheme.onSurfaceVariant,
                 )
